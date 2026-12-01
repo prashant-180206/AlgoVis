@@ -22,12 +22,30 @@ export class CallFrame {
   ) {}
 }
 
+/** A node in the recursion tree built by `rectrace` functions. */
+export interface RecursionTreeNode {
+  readonly id: string;
+  readonly functionName: string;
+  readonly depth: number;
+  readonly callLocation?: SourceLocation;
+  returnLocation?: SourceLocation;
+  readonly children: RecursionTreeNode[];
+  /** `let vis` / `let rec` bindings visible in this node, shown with values. */
+  readonly visVariables: readonly { name: string; value: RuntimeValue }[];
+}
+
 export class Runtime {
   public readonly globals = new Scope();
   private readonly knownScopes = new Map<string, Scope>();
   public readonly classes = new RuntimeClassRegistry();
   public readonly callStack: CallFrame[] = [];
   public readonly frameHistory: FrameHistoryEntry[] = [];
+  /** Depth of rectraced recursion currently being executed. */
+  public recursionDepth = 0;
+  /** Stack of active rectrace call nodes used to build the recursion tree. */
+  private readonly recursionNodeStack: RecursionTreeNode[] = [];
+  /** Root nodes of the recursion tree (top-level rectraced calls). */
+  public readonly recursionTree: RecursionTreeNode[] = [];
   public readonly snapshots: RuntimeSnapshot[] = [];
   /** Coarse, line-oriented history used by the step debugger. */
   public readonly steps: RuntimeSnapshot[] = [];
@@ -52,6 +70,37 @@ export class Runtime {
     this.knownScopes.set(scope.id, scope);
     this.moduleScopeIds.add(scope.id);
     return scope;
+  }
+
+  /** Deep-copies a recursion tree so each snapshot freezes the tree as it
+   * existed at that step (nodes and variable values are otherwise shared). */
+  private cloneTree(nodes: readonly RecursionTreeNode[]): RecursionTreeNode[] {
+    return nodes.map((node) => ({
+      ...node,
+      visVariables: node.visVariables.map(({ name, value }) => ({
+        name,
+        value: this.copyValue(value, new Map()),
+      })),
+      children: this.cloneTree(node.children),
+    }));
+  }
+
+  /** Returns the rectrace call node currently being executed, if any. */
+  public currentRectraceNode(): RecursionTreeNode | undefined {
+    return this.recursionNodeStack[this.recursionNodeStack.length - 1];
+  }
+
+  /** Updates a `let rec` variable's value on the active rectrace node. */
+  public setRectraceVariable(name: string, value: RuntimeValue): void {
+    const node = this.currentRectraceNode();
+    if (!node) return;
+    const updated = node.visVariables.map((entry) =>
+      entry.name === name ? { name, value: this.copyValue(value, new Map()) } : entry,
+    );
+    // `visVariables` is readonly in the interface; replace the array on the
+    // live node object so later snapshots capture the updated value.
+    (node as RecursionTreeNode & { visVariables: { name: string; value: RuntimeValue }[] }).visVariables =
+      updated;
   }
 
   /** Marks a block scope as currently executing so snapshots can show it. */
@@ -88,6 +137,35 @@ export class Runtime {
     }
   }
 
+  public enterRectrace(
+    functionName: string,
+    callLocation?: SourceLocation,
+    visVariables: readonly { name: string; value: RuntimeValue }[] = [],
+  ): string {
+    this.recursionDepth += 1;
+    const node: RecursionTreeNode = {
+      id: `rectrace-${this.recursionTree.length + 1}-${Date.now()}`,
+      functionName,
+      depth: this.recursionDepth,
+      callLocation,
+      children: [],
+      visVariables,
+    };
+    const parent = this.recursionNodeStack[this.recursionNodeStack.length - 1];
+    if (parent) parent.children.push(node);
+    else this.recursionTree.push(node);
+    this.recursionNodeStack.push(node);
+    return node.id;
+  }
+
+  public exitRectrace(returnLocation?: SourceLocation): void {
+    const node = this.recursionNodeStack.pop();
+    if (node) {
+      node.returnLocation = returnLocation;
+      this.recursionDepth -= 1;
+    }
+  }
+
   public resetExecution(): void {
     this.callStack.length = 0;
     this.frameHistory.length = 0;
@@ -99,6 +177,9 @@ export class Runtime {
     this.knownScopes.set(this.globals.id, this.globals);
     this.activeBlockScopes.clear();
     this.moduleScopeIds.clear();
+    this.recursionDepth = 0;
+    this.recursionNodeStack.length = 0;
+    this.recursionTree.length = 0;
     this.currentLocation = undefined;
     this.stepIndex = 0;
   }
@@ -203,6 +284,8 @@ export class Runtime {
         ...entry,
         variables: environments.get(entry.environmentId)?.variables ?? [],
       })),
+      this.recursionDepth,
+      this.cloneTree(this.recursionTree),
     );
   }
 
@@ -232,7 +315,13 @@ export class Runtime {
     const existing = copies.get(value);
     if (existing) return existing;
     if (value instanceof ArrayValue) {
-      const copy = new ArrayValue(value.id, [], new Set(value.activeIndices), value.elementType);
+      const copy = new ArrayValue(
+        value.id,
+        [],
+        new Set(value.activeIndices),
+        new Set(value.focusedIndices),
+        value.elementType,
+      );
       copies.set(value, copy);
       value.values.forEach((item) => copy.values.push(this.copyValue(item, copies)));
       return copy;
@@ -243,13 +332,23 @@ export class Runtime {
       return copy;
     }
     if (value instanceof InstanceValue) {
-      const copy = new InstanceValue(value.className, value.methods, new Map());
+      const copy = new InstanceValue(
+        value.className,
+        value.methods,
+        new Map(),
+        new Set(value.focusedFields),
+        new Set(value.focusedNested),
+      );
       copies.set(value, copy);
       value.properties.forEach((item, key) => copy.properties.set(key, this.copyValue(item, copies)));
       return copy;
     }
     if (value instanceof ObjectValue) {
-      const copy = new ObjectValue(new Map());
+      const copy = new ObjectValue(
+        new Map(),
+        new Set(value.focusedFields),
+        new Set(value.focusedNested),
+      );
       copies.set(value, copy);
       value.properties.forEach((item, key) => copy.properties.set(key, this.copyValue(item, copies)));
       return copy;
@@ -276,6 +375,8 @@ export class RuntimeSnapshot {
     public readonly globalEnvironmentId: string,
     public readonly frames: readonly CallFrameSnapshot[],
     public readonly frameHistory: readonly FrameHistoryEntry[],
+    public readonly recursionDepth: number,
+    public readonly recursionTree: readonly RecursionTreeNode[],
   ) {}
 }
 

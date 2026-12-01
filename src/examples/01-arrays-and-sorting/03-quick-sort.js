@@ -45,7 +45,7 @@ class QuickSort {
   }
 }
 
-let sorter = new QuickSort([9, 3, 5, 8, 2, 7, 1, 6, 4]);
-let sorted = sorter.sort();
+let vis sorter = new QuickSort([9, 3, 5, 8, 2, 7, 1, 6, 4]);
+let vis sorted = sorter.sort();
 console.log(sorted);
 console.log("partitions", sorter.partitionCalls);

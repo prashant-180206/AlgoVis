@@ -58,7 +58,7 @@ class Queens {
   }
 }
 
-let game = new Queens(5);
+let vis game = new Queens(5);
 let count = game.solve();
 console.log("solutions", count, "attempts", game.attempts);
 console.log("first board columns per row", game.first);

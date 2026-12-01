@@ -61,7 +61,7 @@ class Graph {
   }
 }
 
-let graph = new Graph();
+let vis graph = new Graph();
 graph.addVertex("A");
 graph.addVertex("B");
 graph.addVertex("C");

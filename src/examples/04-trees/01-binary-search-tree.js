@@ -22,16 +22,22 @@ class BinarySearchTree {
     let node = this.root;
     while (node !== null) {
       if (value < node.value) {
+        focus node.left
         if (node.left === null) {
           node.left = new TreeNode(value);
+          nofocus node.left
           return true;
         }
+        nofocus node.left
         node = node.left;
       } else {
+        focus node.right
         if (node.right === null) {
           node.right = new TreeNode(value);
+          nofocus node.right
           return true;
         }
+        nofocus node.right
         node = node.right;
       }
     }
@@ -39,7 +45,7 @@ class BinarySearchTree {
   }
 }
 
-let tree = new BinarySearchTree();
+let vis tree = new BinarySearchTree();
 tree.insert(50);
 tree.insert(30);
 tree.insert(70);

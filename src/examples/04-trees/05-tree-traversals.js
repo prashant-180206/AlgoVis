@@ -1,5 +1,5 @@
-// Tree traversals — one recursive method, three visit orders.
-// The call-stack view flips between frames as the visits interleave.
+// Tree traversals — rectraced recursive functions draw a recursion tree.
+// `manualAdd` is `novis` so stepping skips straight to post-call state.
 
 class TreeNode {
   constructor(value) {
@@ -13,46 +13,39 @@ class TraversalTree {
   constructor() {
     this.root = null;
   }
-
-  walk() {
-    this.preorder = [];
-    this.inorder = [];
-    this.postorder = [];
-    this.pre(this.root);
-    this.walkIn(this.root);
-    this.post(this.root);
-    return this;
-  }
-
-  pre(node) {
-    if (node === null) {
-      return;
-    }
-    this.preorder.push(node.value);
-    this.pre(node.left);
-    this.pre(node.right);
-  }
-
-  walkIn(node) {
-    if (node === null) {
-      return;
-    }
-    this.walkIn(node.left);
-    this.inorder.push(node.value);
-    this.walkIn(node.right);
-  }
-
-  post(node) {
-    if (node === null) {
-      return;
-    }
-    this.post(node.left);
-    this.post(node.right);
-    this.postorder.push(node.value);
-  }
 }
 
-function manualAdd(tree, value) {
+rectrace function pre(node, preorder) {
+  if (node === null) {
+    return;
+  }
+  let rec value = node.value;
+  preorder.push(value);
+  pre(node.left, preorder);
+  pre(node.right, preorder);
+}
+
+rectrace function walkIn(node, inorder) {
+  if (node === null) {
+    return;
+  }
+  walkIn(node.left, inorder);
+  let rec value = node.value;
+  inorder.push(value);
+  walkIn(node.right, inorder);
+}
+
+rectrace function post(node, postorder) {
+  if (node === null) {
+    return;
+  }
+  post(node.left, postorder);
+  post(node.right, postorder);
+  let rec value = node.value;
+  postorder.push(value);
+}
+
+novis function manualAdd(tree, value) {
   if (tree.root === null) {
     tree.root = new TreeNode(value);
     return true;
@@ -76,12 +69,17 @@ function manualAdd(tree, value) {
   return false;
 }
 
-let tree = new TraversalTree();
+let vis tree = new TraversalTree();
 let source = [50, 30, 70, 20, 40, 60, 80];
 for (let index = 0; index < source.length; index++) {
   manualAdd(tree, source[index]);
 }
-let walks = tree.walk();
-console.log("preorder", walks.preorder);
-console.log("inorder", walks.inorder);
-console.log("postorder", walks.postorder);
+let preorder = [];
+let inorder = [];
+let postorder = [];
+pre(tree.root, preorder);
+walkIn(tree.root, inorder);
+post(tree.root, postorder);
+console.log("preorder", preorder);
+console.log("inorder", inorder);
+console.log("postorder", postorder);

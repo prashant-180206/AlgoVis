@@ -47,7 +47,7 @@ class Lis {
   }
 }
 
-let finder = new Lis([9, 2, 5, 3, 7, 11, 8, 10, 13, 6]);
+let vis finder = new Lis([9, 2, 5, 3, 7, 11, 8, 10, 13, 6]);
 let sequence = finder.solve();
 console.log("values", finder.values);
 console.log("lengths", finder.lengths);

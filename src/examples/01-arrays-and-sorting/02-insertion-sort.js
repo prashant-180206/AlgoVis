@@ -29,7 +29,7 @@ class InsertionSort {
   }
 }
 
-let sorter = new InsertionSort([6, 3, 10, 1, 8, 5, 2, 9]);
-let sorted = sorter.sort();
+let vis sorter = new InsertionSort([6, 3, 10, 1, 8, 5, 2, 9]);
+let vis sorted = sorter.sort();
 console.log(sorted);
 console.log("shifts", sorter.shifts);

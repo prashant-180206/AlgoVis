@@ -35,7 +35,7 @@ class CircularQueue {
   }
 }
 
-let ring = new CircularQueue(5);
+let vis ring = new CircularQueue(5);
 ring.enqueue(10);
 ring.enqueue(20);
 ring.enqueue(30);

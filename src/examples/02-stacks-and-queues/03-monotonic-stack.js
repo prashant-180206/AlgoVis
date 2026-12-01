@@ -26,9 +26,9 @@ class PriceSpan {
   }
 }
 
-let feed = new PriceSpan();
-let prices = [];
-let source = [12, 13, 10, 7, 8, 16, 3];
+let vis feed = new PriceSpan();
+let vis prices = [];
+let vis source = [12, 13, 10, 7, 8, 16, 3];
 for (let index = 0; index < source.length; index++) {
   prices.push(feed.next(source[index]));
 }

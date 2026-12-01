@@ -76,6 +76,8 @@ const EMPTY_VISUALIZATION = {
   environments: [],
   objects: [],
   stepIndex: 0,
+  recursionDepth: 0,
+  recursionTree: [],
 } as const;
 
 function parseProgram(source: string): Program {

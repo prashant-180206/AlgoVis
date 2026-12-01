@@ -12,6 +12,7 @@ import {
   ContinueStatement,
   Expression,
   ExpressionStatement,
+  FocusStatement,
   ForStatement,
   FunctionDeclaration,
   IdentifierExpression,
@@ -22,6 +23,7 @@ import {
   LiteralExpression,
   MemberExpression,
   NewExpression,
+  NoFocusStatement,
   ObjectBindingPattern,
   ObjectExpression,
   Program,
@@ -31,6 +33,7 @@ import {
   UnaryExpression,
   VariableDeclarationStatement,
   WhileStatement,
+  bindingNames,
 } from "../language/Ast";
 import { Lexer } from "../language/Lexer";
 import { Parser } from "../language/Parser";
@@ -68,6 +71,8 @@ export class Interpreter {
   private moduleDepth = 0;
   private readonly moduleIdStack: string[] = [];
   private readonly moduleCache = new Map<string, Scope>();
+  /** The scope currently being executed, used to skip steps inside `novis` functions. */
+  private currentScope?: Scope;
   public status = InterpreterStatus.Ready;
   public lastError?: Error;
   public readonly runtime: Runtime;
@@ -176,6 +181,10 @@ export class Interpreter {
   private recordStep(statement: Statement): void {
     if (this.moduleDepth > 0) return;
     if (statement instanceof BlockStatement) return;
+    // `novis function` bodies run normally but their intermediate steps are
+    // not recorded: stepping over a `novis` call jumps directly to the state
+    // after the function returns.
+    if (this.currentScope?.isHiddenFromVisualization()) return;
     if (this.skipFirstRecordedStep) {
       this.skipFirstRecordedStep = false;
       return;
@@ -211,11 +220,16 @@ export class Interpreter {
         statement.pattern,
         value,
         scope,
-        statement.visualized,
+        statement.visualized || statement.recursionVisible,
       );
-      bindings.forEach(({ name, value: boundValue }) =>
-        this.writeEvent(statement, name, boundValue),
-      );
+      bindings.forEach(({ name, value: boundValue }) => {
+        // Capture `let rec` values on the active rectrace node BEFORE the
+        // snapshot is taken, so the displayed value is current for this step.
+        if (statement.recursionVisible) {
+          this.runtime.setRectraceVariable(name, boundValue);
+        }
+        this.writeEvent(statement, name, boundValue);
+      });
       return;
     }
     if (statement instanceof AssignmentStatement) {
@@ -225,6 +239,14 @@ export class Interpreter {
     }
     if (statement instanceof ExpressionStatement) {
       this.evaluate(statement.expression, scope);
+      return;
+    }
+    if (statement instanceof FocusStatement) {
+      this.applyFocus(statement.target, scope, true);
+      return;
+    }
+    if (statement instanceof NoFocusStatement) {
+      this.applyFocus(statement.target, scope, false);
       return;
     }
     if (statement instanceof IfStatement) {
@@ -448,6 +470,63 @@ export class Interpreter {
     }
     throw new Error(`Cannot destructure ${value.runtimeType} value.`);
   }
+
+  /** Collects the `let vis` bindings visible in the scope chain, with their
+   * current values, for display in recursion tree nodes. */
+  private collectVisVariables(
+    scope: Scope,
+  ): readonly { name: string; value: RuntimeValue }[] {
+    const names: string[] = [];
+    const pairs: { name: string; value: RuntimeValue }[] = [];
+    let current: Scope | undefined = scope;
+    while (current) {
+      for (const [name] of current.entries()) {
+        if (current.isVisualized(name) && !names.includes(name)) {
+          names.push(name);
+          pairs.push({ name, value: current.getOwn(name)! });
+        }
+      }
+      current = current.parentScope;
+    }
+    return pairs;
+  }
+
+  /** Statically collects names bound by `let rec` declarations inside a body,
+   * so they appear in recursion tree nodes even though they are not yet
+   * defined when the rectrace call node is created. */
+  private collectRecDeclarations(body: BlockStatement): string[] {
+    const names: string[] = [];
+    const walk = (statement: Statement): void => {
+      if (statement instanceof VariableDeclarationStatement) {
+        if (statement.recursionVisible) {
+          const bound = bindingNames(statement.pattern);
+          for (const name of bound) {
+            if (!names.includes(name)) names.push(name);
+          }
+        }
+        return;
+      }
+      if (statement instanceof BlockStatement) {
+        statement.statements.forEach(walk);
+        return;
+      }
+      if (statement instanceof IfStatement) {
+        walk(statement.thenBranch);
+        if (statement.elseBranch) walk(statement.elseBranch);
+        return;
+      }
+      if (statement instanceof WhileStatement) {
+        walk(statement.body);
+        return;
+      }
+      if (statement instanceof ForStatement) {
+        walk(statement.body);
+        return;
+      }
+    };
+    body.statements.forEach(walk);
+    return names;
+  }
   private invoke(
     declaration: FunctionDeclaration,
     closure: Scope,
@@ -469,6 +548,45 @@ export class Interpreter {
         locals,
       ),
     );
+
+    // `rectrace function`: notify the runtime before entering the body so the
+    // recursion tree can be built.
+    if (declaration.rectrace) {
+      const parameterNames = declaration.parameters.flatMap((p) =>
+        bindingNames(p),
+      );
+      const recNames = this.collectRecDeclarations(declaration.body);
+      const visVariables: { name: string; value: RuntimeValue }[] = [];
+      // Parameter values are bound already; capture them by value.
+      for (const name of parameterNames) {
+        const value = locals.getOwn(name) ?? new PrimitiveValue(undefined);
+        visVariables.push({ name, value });
+      }
+      // `let rec` locals are assigned inside the body, so reserve them with an
+      // undefined value until the assignment runs.
+      for (const name of recNames) {
+        if (!visVariables.some((entry) => entry.name === name)) {
+          visVariables.push({ name, value: new PrimitiveValue(undefined) });
+        }
+      }
+      // `let vis` bindings visible in the scope chain.
+      for (const pair of this.collectVisVariables(locals)) {
+        if (!visVariables.some((entry) => entry.name === pair.name)) {
+          visVariables.push(pair);
+        }
+      }
+      this.runtime.enterRectrace(
+        declaration.name,
+        declaration.location,
+        visVariables,
+      );
+      this.emit({
+        type: ExecutionEventType.RectraceCall,
+        location: declaration.location,
+        payload: { name: declaration.name, depth: this.runtime.recursionDepth },
+      });
+    }
+
     this.runtime.enterFrame({
       functionName: declaration.name,
       locals,
@@ -482,6 +600,7 @@ export class Interpreter {
     let result = new PrimitiveValue(undefined) as RuntimeValue;
     let completed = false;
     try {
+      this.currentScope = locals;
       this.execute(declaration.body, locals);
       result = new PrimitiveValue(undefined);
       completed = true;
@@ -492,7 +611,16 @@ export class Interpreter {
       }
       else throw signal;
     } finally {
+      this.currentScope = undefined;
       this.runtime.leaveFrame();
+      if (declaration.rectrace) {
+        this.runtime.exitRectrace(declaration.location);
+        this.emit({
+          type: ExecutionEventType.RectraceReturn,
+          location: declaration.location,
+          payload: { name: declaration.name, depth: this.runtime.recursionDepth },
+        });
+      }
       if (completed) {
         this.emit({
           type: ExecutionEventType.Return,
@@ -768,6 +896,43 @@ export class Interpreter {
         return new PrimitiveValue(text[Number(name)]);
     }
     throw new Error(`Value has no member '${name}'.`);
+  }
+
+  /** Evaluates a focus/unfocus target expression and calls the runtime. */
+  private applyFocus(
+    target: Expression,
+    scope: Scope,
+    focus: boolean,
+  ): void {
+    if (target instanceof IndexExpression) {
+      const obj = this.evaluate(target.object, scope);
+      const indexValue = this.evaluate(target.index, scope);
+      const key = indexValue instanceof PrimitiveValue
+        ? String(indexValue.value)
+        : String(indexValue);
+      if (obj instanceof ArrayValue) {
+        const index = Number(key);
+        if (focus) obj.focus(index);
+        else obj.unfocusIndex(index);
+      } else if (obj instanceof ObjectValue) {
+        if (focus) obj.focusField(key);
+        else obj.unfocusField(key);
+      } else {
+        throw new Error("focus target must be an array index or object field.");
+      }
+      return;
+    }
+    if (target instanceof MemberExpression) {
+      const object = this.evaluate(target.object, scope);
+      if (!(object instanceof ObjectValue))
+        throw new Error("focus target must be an object or instance field.");
+      if (focus) object.focusField(target.member);
+      else object.unfocusField(target.member);
+      return;
+    }
+    throw new Error(
+      "focus/unfocus target must be an array index (arr[i]) or field (obj.field).",
+    );
   }
   private writeProperty(
     object: RuntimeValue,

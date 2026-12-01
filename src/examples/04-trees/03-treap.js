@@ -56,7 +56,7 @@ class Treap {
   }
 }
 
-let treap = new Treap();
+let vis treap = new Treap();
 let source = [50, 30, 70, 20, 40, 60, 80, 35];
 for (let index = 0; index < source.length; index++) {
   treap.insert(source[index]);

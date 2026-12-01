@@ -26,7 +26,7 @@ class Stack {
   }
 }
 
-let stack = new Stack();
+let vis stack = new Stack();
 stack.push(4);
 stack.push(9);
 stack.push(2);

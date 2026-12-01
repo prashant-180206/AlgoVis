@@ -11,6 +11,7 @@ import {
   ContinueStatement,
   Expression,
   ExpressionStatement,
+  FocusStatement,
   ForStatement,
   FunctionDeclaration,
   IdentifierExpression,
@@ -22,6 +23,7 @@ import {
   LiteralExpression,
   MemberExpression,
   NewExpression,
+  NoFocusStatement,
   ObjectBindingPattern,
   ObjectExpression,
   ObjectPatternProperty,
@@ -175,6 +177,15 @@ export class Parser {
     }
     if (this.match(TokenType.Function))
       return this.functionDeclaration(this.previous());
+    if (this.match(TokenType.Rectrace)) {
+      const marker = this.previous();
+      if (!this.match(TokenType.Function))
+        throw new ParserError(
+          "'rectrace' can only be used before a function declaration.",
+          marker.location,
+        );
+      return this.functionDeclaration(this.previous(), true, true);
+    }
     if (this.match(TokenType.Class))
       return this.classDeclaration(this.previous());
     if (this.match(TokenType.If)) return this.ifStatement(this.previous());
@@ -192,6 +203,16 @@ export class Parser {
       const statement = new ContinueStatement(this.previous().location);
       this.consumeOptionalSemicolon();
       return statement;
+    }
+    if (this.match(TokenType.Focus)) {
+      const target = this.expression();
+      this.consumeOptionalSemicolon();
+      return new FocusStatement(this.previous().location, target);
+    }
+    if (this.match(TokenType.NoFocus)) {
+      const target = this.expression();
+      this.consumeOptionalSemicolon();
+      return new NoFocusStatement(this.previous().location, target);
     }
     const expression = this.expression();
     if (
@@ -308,11 +329,18 @@ export class Parser {
     consumeSemicolon = true,
   ): Statement {
     // `let vis name = value` opts a binding into the visualization panel.
-    // The marker is intentionally limited to `let` so the syntax stays clear.
+    // `let rec name = value` marks the binding as visible inside recursion
+    // tree nodes (for `rectrace` functions). Either marker is limited to `let`.
     const visualized = this.match(TokenType.Vis);
     if (visualized && keyword.type !== TokenType.Let)
       throw new ParserError(
         "'vis' can only be used with 'let'.",
+        this.previous().location,
+      );
+    const recursionVisible = this.match(TokenType.Rec);
+    if (recursionVisible && keyword.type !== TokenType.Let)
+      throw new ParserError(
+        "'rec' can only be used with 'let'.",
         this.previous().location,
       );
     const pattern = this.bindingPattern();
@@ -326,11 +354,13 @@ export class Parser {
       pattern,
       initializer,
       visualized,
+      recursionVisible,
     );
   }
   private functionDeclaration(
     keyword: Token,
     visualized = true,
+    rectrace = false,
   ): Statement {
     const name = this.consume(
       TokenType.Identifier,
@@ -355,6 +385,7 @@ export class Parser {
       parameters,
       body,
       visualized,
+      rectrace,
     );
   }
   private classDeclaration(keyword: Token): Statement {

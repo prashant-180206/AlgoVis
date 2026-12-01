@@ -167,9 +167,18 @@ export class CanvasRenderer {
     object.values.forEach((value, index) => {
       const tileX = startX + index * (tileWidth + gap);
       const active = object.activeIndices.includes(index);
-      context.fillStyle = active ? "#d7f56b" : "#253229";
-      context.strokeStyle = active ? "#eaff9b" : "#526456";
-      context.lineWidth = active ? 2 : 1;
+      const focused = object.focusedIndices.includes(index);
+      context.fillStyle = active
+        ? "#d7f56b"
+        : focused
+          ? "#3d5044"
+          : "#253229";
+      context.strokeStyle = active
+        ? "#eaff9b"
+        : focused
+          ? "#8aa65f"
+          : "#526456";
+      context.lineWidth = active ? 2 : focused ? 1.5 : 1;
       context.fillRect(tileX, y + 28, tileWidth, Math.min(72, height - 54));
       context.strokeRect(tileX, y + 28, tileWidth, Math.min(72, height - 54));
       context.fillStyle = active ? "#172014" : "#e1e9df";

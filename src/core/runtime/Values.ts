@@ -30,6 +30,9 @@ export class PrimitiveValue extends RuntimeObject {
           ? "String"
           : "Boolean";
   }
+  public toString(): string {
+    return String(this.value);
+  }
 }
 
 export class ArrayValue extends RuntimeObject {
@@ -38,17 +41,20 @@ export class ArrayValue extends RuntimeObject {
   public readonly id: string;
   public readonly values: RuntimeValue[];
   public readonly activeIndices: Set<number>;
+  public readonly focusedIndices: Set<number>;
   public elementType?: TypeReference;
   public constructor(
     id: string,
     values: RuntimeValue[],
     activeIndices: Set<number> = new Set(),
+    focusedIndices: Set<number> = new Set(),
     elementType?: TypeReference,
   ) {
     super();
     this.id = id;
     this.values = values;
     this.activeIndices = activeIndices;
+    this.focusedIndices = focusedIndices;
     this.elementType = elementType;
   }
 
@@ -57,6 +63,7 @@ export class ArrayValue extends RuntimeObject {
       this.id,
       [...this.values],
       new Set(this.activeIndices),
+      new Set(this.focusedIndices),
       this.elementType,
     );
   }
@@ -78,6 +85,17 @@ export class ArrayValue extends RuntimeObject {
   public clearActive(): void {
     this.activeIndices.clear();
   }
+  public focus(...indices: number[]): void {
+    indices.forEach((index) => this.assertIndex(index));
+    indices.forEach((index) => this.focusedIndices.add(index));
+  }
+  public clearFocus(): void {
+    this.focusedIndices.clear();
+  }
+  public unfocusIndex(index: number): void {
+    this.assertIndex(index);
+    this.focusedIndices.delete(index);
+  }
   public get length(): number {
     return this.values.length;
   }
@@ -90,10 +108,35 @@ export class ArrayValue extends RuntimeObject {
 
 export class ObjectValue extends RuntimeObject {
   public readonly runtimeType: string = "Object";
+  public readonly focusedFields: Set<string>;
+  public readonly focusedNested: Set<string>;
   public constructor(
     public readonly properties: Map<string, RuntimeValue> = new Map(),
+    focusedFields: Set<string> = new Set(),
+    focusedNested: Set<string> = new Set(),
   ) {
     super();
+    this.focusedFields = focusedFields;
+    this.focusedNested = focusedNested;
+  }
+
+  public focusField(field: string): void {
+    this.focusedFields.add(field);
+  }
+  public clearFocusFields(): void {
+    this.focusedFields.clear();
+  }
+  public unfocusField(field: string): void {
+    this.focusedFields.delete(field);
+  }
+  public focusNested(label: string): void {
+    this.focusedNested.add(label);
+  }
+  public clearFocusNested(): void {
+    this.focusedNested.clear();
+  }
+  public unfocusNested(label: string): void {
+    this.focusedNested.delete(label);
   }
 }
 
@@ -103,8 +146,10 @@ export class InstanceValue extends ObjectValue {
     public readonly className: string,
     public readonly methods: ReadonlyMap<string, FunctionValue>,
     properties: Map<string, RuntimeValue> = new Map(),
+    focusedFields: Set<string> = new Set(),
+    focusedNested: Set<string> = new Set(),
   ) {
-    super(properties);
+    super(properties, focusedFields, focusedNested);
   }
 }
 

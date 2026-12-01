@@ -12,6 +12,8 @@ import type {
   VisualizationState,
 } from "./VisualizationState";
 import { classCardHeight } from "./ClassVisualizers";
+import { RecursionTreeNode } from "../runtime/Runtime";
+import { PrimitiveValue, displayValue } from "../runtime/Values";
 
 const FONT_FAMILY = "DM Mono, IBM Plex Mono, monospace";
 
@@ -32,6 +34,8 @@ const COLORS = {
   tileActive: 0xd7f56b,
   tileActiveStroke: 0xeaff9b,
   tileActiveText: 0x172014,
+  tileFocus: 0x3d5044,
+  tileFocusStroke: 0x8aa65f,
   panel: 0x18241c,
 } as const;
 
@@ -163,14 +167,49 @@ export class PixiRenderer {
 
   /** Labels nested under a special-rendered instance, drawn inside its card. */
   private absorbedNestedPrefixes(): readonly string[] {
-    const special = this.specialRenderers;
     return this.state?.objects
       .filter(
         (object) =>
           object.type === "instance" &&
-          special.has(object.className.toLowerCase()),
+          this.hasSpecialRenderer(object.className),
       )
       .map((object) => `${object.label}.`) ?? [];
+  }
+
+  /**
+   * Keyword-aware renderer lookup. Exact class-name match wins; otherwise
+   * fall back to keyword matching so user-defined classes like `TraversalTree`,
+   * `MyGraph`, or `CustomList` still get a dedicated visualization instead of
+   * a plain fields panel.
+   */
+  private hasSpecialRenderer(className: string): boolean {
+    const key = className.toLowerCase();
+    if (this.specialRenderers.has(key)) return true;
+    if (key.includes("treenode") || (key.includes("tree") && key.includes("node")))
+      return this.specialRenderers.has("treenode");
+    if (key.includes("listnode") || (key.includes("list") && key.includes("node")))
+      return this.specialRenderers.has("listnode");
+    if (key.includes("graph")) return this.specialRenderers.has("graph");
+    if (key.includes("list")) return this.specialRenderers.has("linkedlist");
+    if (key.includes("tree")) return this.specialRenderers.has("tree");
+    return false;
+  }
+
+  /** Resolves a special renderer for a class name, with keyword fallback. */
+  private resolveSpecialRenderer(
+    className: string,
+  ): SpecialPixiInstanceRenderer | undefined {
+    const key = className.toLowerCase();
+    const exact = this.specialRenderers.get(key);
+    if (exact) return exact;
+    if (key.includes("treenode") || (key.includes("tree") && key.includes("node")))
+      return this.specialRenderers.get("treenode");
+    if (key.includes("listnode") || (key.includes("list") && key.includes("node")))
+      return this.specialRenderers.get("listnode");
+    if (key.includes("graph")) return this.specialRenderers.get("graph");
+    if (key.includes("list")) return this.specialRenderers.get("linkedlist");
+    if (key.includes("tree")) return this.specialRenderers.get("tree");
+    return undefined;
   }
 
   public panBy(deltaX: number, deltaY: number): void {
@@ -396,6 +435,16 @@ export class PixiRenderer {
       });
       y = yCursor;
     }
+    if (this.state.recursionTree.length > 0) {
+      y += 18;
+      this.addText("RECURSION TREE", 26, y, {
+        size: 10,
+        color: COLORS.muted,
+        bold: true,
+      });
+      y += 20;
+      y = this.drawRecursionTree(width, y);
+    }
   }
 
   private clearContent(): void {
@@ -424,6 +473,111 @@ export class PixiRenderer {
       const layout = this.layoutEnvironment(node, rootWidth);
       this.drawEnvironmentNode(layout, 24, cursorY, rootWidth, 0);
       cursorY += layout.height + 16;
+    });
+    return cursorY;
+  }
+
+  /** Draws the recursion tree built by `rectrace` functions. */
+  private drawRecursionTree(_width: number, y: number): number {
+    const nodes = this.state!.recursionTree;
+    const nodeWidth = 110;
+    const hGap = 20;
+    const vGap = 16;
+
+    // Compute subtree widths for a clean tree layout.
+    const subtreeWidth = (node: RecursionTreeNode): number => {
+      if (node.children.length === 0) return nodeWidth;
+      const childrenWidth = node.children.reduce(
+        (total, child) => total + subtreeWidth(child),
+        0,
+      );
+      return Math.max(nodeWidth, childrenWidth + (node.children.length - 1) * hGap);
+    };
+
+    // Recursive layout: returns the y cursor after drawing this subtree.
+    const drawSubtree = (
+      node: RecursionTreeNode,
+      x: number,
+      depthY: number,
+      parentCenterX?: number,
+      parentBottomY?: number,
+    ): number => {
+      const visLineHeight = 10;
+      const visPadding = 8;
+      const visHeight = node.visVariables.length * visLineHeight;
+      const nodeHeight = 34 + visPadding + visHeight;
+      const cardBottom = depthY + nodeHeight;
+      // Draw edge from parent
+      if (parentCenterX !== undefined && parentBottomY !== undefined) {
+        const line = new Graphics();
+        line
+          .moveTo(parentCenterX, parentBottomY)
+          .lineTo(x + nodeWidth / 2, depthY)
+          .stroke({ width: 1, color: 0x526456 });
+        this.content.addChild(line);
+      }
+
+      // Draw node card
+      const card = new Graphics();
+      card
+        .roundRect(x, depthY, nodeWidth, nodeHeight, 6)
+        .fill(0x18241c)
+        .stroke({ width: 1, color: 0x8aa65f });
+      this.content.addChild(card);
+      this.addText(
+        node.functionName,
+        x + 8,
+        depthY + 10,
+        { size: 10, color: 0xd8f27a, bold: true },
+      );
+      this.addText(
+        `depth ${node.depth}`,
+        x + 8,
+        depthY + 22,
+        { size: 9, color: 0x5f7162 },
+      );
+      node.visVariables.forEach((variable, index) => {
+        const raw = variable.value;
+        const str =
+          raw instanceof PrimitiveValue
+            ? String(raw.value)
+            : displayValue(raw);
+        const text = `${variable.name} = ${str}`;
+        this.addText(
+          text.length > 13 ? text.slice(0, 12) + "…" : text,
+          x + 8,
+          depthY + 34 + index * visLineHeight,
+          { size: 8, color: 0x9fc5b8 },
+        );
+      });
+
+      const myCenterX = x + nodeWidth / 2;
+      const myBottomY = cardBottom;
+      let childX = x;
+      if (node.children.length > 0) {
+        // Compute total width of children to center them under this node
+        const totalChildWidth = node.children.reduce(
+          (total, child) => total + subtreeWidth(child),
+          0,
+        ) + (node.children.length - 1) * hGap;
+        childX = x + (nodeWidth - totalChildWidth) / 2;
+      }
+
+      let nextY = cardBottom + vGap;
+      node.children.forEach((child) => {
+        const childWidth = subtreeWidth(child);
+        nextY = drawSubtree(child, childX, nextY, myCenterX, myBottomY);
+        childX += childWidth + hGap;
+      });
+      return nextY;
+    };
+
+    let cursorY = y;
+    let cursorX = 24;
+    nodes.forEach((root) => {
+      const rootWidth = subtreeWidth(root);
+      cursorY = drawSubtree(root, cursorX, cursorY);
+      cursorX += rootWidth + hGap;
     });
     return cursorY;
   }
@@ -577,9 +731,7 @@ export class PixiRenderer {
     if (object.type === "array")
       this.drawArray(object, x, y, width, height);
     else if (object.type === "instance") {
-      const specialRenderer = this.specialRenderers.get(
-        object.className.toLowerCase(),
-      );
+      const specialRenderer = this.resolveSpecialRenderer(object.className);
       if (specialRenderer) {
         specialRenderer(
           {
@@ -639,13 +791,14 @@ export class PixiRenderer {
     object.values.forEach((value, index) => {
       const tileX = startX + index * (tileWidth + gap);
       const active = object.activeIndices.includes(index);
+      const focused = object.focusedIndices.includes(index);
       const tile = new Graphics();
       tile
         .roundRect(tileX, y + 20, tileWidth, tileHeight, 5)
-        .fill(active ? COLORS.tileActive : COLORS.tile)
+        .fill(active ? COLORS.tileActive : focused ? COLORS.tileFocus : COLORS.tile)
         .stroke({
-          width: active ? 2 : 1,
-          color: active ? COLORS.tileActiveStroke : COLORS.tileStroke,
+          width: active ? 2 : focused ? 1.5 : 1,
+          color: active ? COLORS.tileActiveStroke : focused ? COLORS.tileFocusStroke : COLORS.tileStroke,
         });
       this.content.addChild(tile);
       this.addText(this.truncate(value, Math.max(3, Math.floor(tileWidth / 9))), tileX + tileWidth / 2, y + 20 + tileHeight / 2 - 8, {

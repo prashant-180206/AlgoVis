@@ -22,7 +22,7 @@ class Queue {
   }
 }
 
-let queue = new Queue();
+let vis queue = new Queue();
 queue.enqueue(7);
 queue.enqueue(3);
 queue.enqueue(12);

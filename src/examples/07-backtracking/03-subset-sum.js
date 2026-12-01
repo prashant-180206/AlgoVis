@@ -41,7 +41,7 @@ class SubsetSum {
   }
 }
 
-let finder = new SubsetSum([4, 9, 6, 3, 7, 11], 22);
+let vis finder = new SubsetSum([4, 9, 6, 3, 7, 11], 22);
 let found = finder.solve();
 console.log("solutions", found, "visits", finder.visits);
 console.log("witness", finder.witness);

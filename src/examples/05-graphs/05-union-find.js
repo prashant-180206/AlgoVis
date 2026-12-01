@@ -38,7 +38,7 @@ class UnionFind {
   }
 }
 
-let finder = new UnionFind(6);
+let vis finder = new UnionFind(6);
 let edges = [];
 let source = [0, 1, 1, 2, 2, 3, 0, 4, 4, 5, 3, 5, 1, 4];
 for (let index = 0; index < source.length; index++) {

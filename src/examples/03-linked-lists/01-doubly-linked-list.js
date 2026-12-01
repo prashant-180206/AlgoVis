@@ -47,7 +47,7 @@ class DoublyLinkedList {
   }
 }
 
-let list = new DoublyLinkedList();
+let vis list = new DoublyLinkedList();
 list.append(5);
 list.append(9);
 list.append(2);

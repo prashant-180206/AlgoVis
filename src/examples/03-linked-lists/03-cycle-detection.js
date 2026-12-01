@@ -24,7 +24,7 @@ class CycleFinder {
   }
 }
 
-let nodes = [];
+let vis nodes = [];
 for (let index = 0; index < 6; index++) {
   nodes.push({ value: index + 1, next: null });
 }
@@ -33,6 +33,6 @@ for (let index = 0; index < 5; index++) {
 }
 nodes[5].next = nodes[2];
 
-let finder = new CycleFinder();
-let meeting = finder.find(nodes[0]);
+let vis finder = new CycleFinder();
+let vis meeting = finder.find(nodes[0]);
 console.log("meeting at value", meeting.value, "after", finder.steps);

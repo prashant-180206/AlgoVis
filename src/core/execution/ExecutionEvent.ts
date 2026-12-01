@@ -9,6 +9,8 @@ export enum ExecutionEventType {
   Call = "CALL",
   Method = "METHOD",
   Return = "RETURN",
+  RectraceCall = "RECTRACE_CALL",
+  RectraceReturn = "RECTRACE_RETURN",
   Error = "ERROR",
   ProgramFinished = "PROGRAM_FINISHED",
 }

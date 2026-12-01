@@ -48,7 +48,7 @@ class Generator {
   }
 }
 
-let generator = new Generator();
+let vis generator = new Generator();
 let letters = [];
 letters.push("A");
 letters.push("B");

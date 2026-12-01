@@ -48,7 +48,7 @@ class SegmentTree {
 }
 
 let source = [5, 3, 8, 1, 9, 2, 7];
-let tree = new SegmentTree(source);
+let vis tree = new SegmentTree(source);
 console.log(source);
 console.log("sum 0..2", tree.rangeSum(0, 2));
 console.log("sum 3..6", tree.rangeSum(3, 6));

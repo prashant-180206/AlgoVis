@@ -58,7 +58,7 @@ class MinHeap {
   }
 }
 
-let heap = new MinHeap();
+let vis heap = new MinHeap();
 heap.insert(9);
 heap.insert(4);
 heap.insert(11);

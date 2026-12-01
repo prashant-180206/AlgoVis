@@ -21,7 +21,9 @@ class LinkedList {
       this.head = node;
       this.tail = node;
     } else {
+      focus list.tail.next
       this.tail.next = node;
+      nofocus list.tail.next
       this.tail = node;
     }
     this.size++;
@@ -31,16 +33,18 @@ class LinkedList {
   prepend(value) {
     let node = new ListNode(value);
     node.next = this.head;
+    focus node.next
     this.head = node;
     if (this.tail === null) {
       this.tail = node;
     }
+    nofocus node.next
     this.size++;
     return node;
   }
 }
 
-let list = new LinkedList();
+let vis list = new LinkedList();
 list.append(8);
 list.append(15);
 list.append(42);

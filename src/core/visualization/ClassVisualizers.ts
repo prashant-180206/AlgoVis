@@ -29,9 +29,11 @@ const C = {
   activeText: 0x172014,
   line: 0x6b7f5c,
   circle: 0x1e2b20,
+  focus: 0x3d5044,
+  focusStroke: 0x8aa65f,
 } as const;
 
-const VALUE_FIELDS = ["value", "val", "data", "item", "element"] as const;
+const VALUE_FIELDS = ["value", "val", "key", "data", "item", "element"] as const;
 const ARRAY_FIELDS = [
   "items",
   "elements",
@@ -47,7 +49,7 @@ const ARRAY_FIELDS = [
 /* ------------------------------------------------------------------ */
 
 function fieldOf(
-  instance: VisualInstance,
+  instance: { readonly fields: readonly { name: string; value: string }[] },
   candidates: readonly string[],
 ): { name: string; value: string } | undefined {
   for (const candidate of candidates) {
@@ -61,7 +63,10 @@ function fieldOf(
 function nestedArray(
   context: PixiRenderContext,
   instance: VisualInstance,
-): { values: readonly string[] } | undefined {
+): {
+  values: readonly string[];
+  focusedIndices: readonly number[];
+} | undefined {
   const labels = ARRAY_FIELDS.map((field) => `${instance.label}.${field}`);
   const found = context.objects.find(
     (object) =>
@@ -71,7 +76,9 @@ function nestedArray(
           object.label === label || object.label.startsWith(`${label}.`),
       ),
   );
-  return found && found.type === "array" ? { values: found.values } : undefined;
+  return found && found.type === "array"
+    ? { values: found.values, focusedIndices: found.focusedIndices }
+    : undefined;
 }
 
 function truncate(value: string, maxCharacters: number): string {
@@ -148,14 +155,18 @@ function drawTile(
   width: number,
   height: number,
   active: boolean,
+  focused = false,
 ): void {
   const tile = new Graphics();
+  const fill = active ? C.active : focused ? C.focus : C.tile;
+  const stroke = active ? C.activeStroke : focused ? C.focusStroke : C.tileStroke;
+  const textColor = active ? C.activeText : C.text;
   tile
     .roundRect(x, y, width, height, 5)
-    .fill(active ? C.active : C.tile)
+    .fill(fill)
     .stroke({
-      width: active ? 2 : 1,
-      color: active ? C.activeStroke : C.tileStroke,
+      width: active ? 2 : focused ? 1.5 : 1,
+      color: stroke,
     });
   context.container.addChild(tile);
   context.addText(
@@ -164,7 +175,7 @@ function drawTile(
     y + height / 2 - 7,
     {
       size: Math.min(16, Math.max(10, Math.floor(width / 4.4))),
-      color: active ? C.activeText : C.text,
+      color: textColor,
       bold: true,
       anchorX: 0.5,
     },
@@ -177,9 +188,10 @@ function drawArrow(
   y1: number,
   x2: number,
   y2: number,
+  focused = false,
 ): void {
   const arrow = new Graphics();
-  arrow.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: C.line });
+  arrow.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: focused ? C.focusStroke : C.line });
   const angle = Math.atan2(y2 - y1, x2 - x1);
   const head = 6;
   arrow
@@ -193,7 +205,7 @@ function drawArrow(
       x2 - head * Math.cos(angle + 0.5),
       y2 - head * Math.sin(angle + 0.5),
     )
-    .stroke({ width: 1.5, color: C.line });
+    .stroke({ width: 1.5, color: focused ? C.focusStroke : C.line });
   context.container.addChild(arrow);
 }
 
@@ -204,9 +216,13 @@ function drawEdge(
   y1: number,
   x2: number,
   y2: number,
+  focused = false,
 ): void {
   const edge = new Graphics();
-  edge.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: C.line });
+  edge
+    .moveTo(x1, y1)
+    .lineTo(x2, y2)
+    .stroke({ width: 1.5, color: focused ? C.focusStroke : C.line });
   context.container.addChild(edge);
 }
 
@@ -232,14 +248,18 @@ function drawCircleValue(
   centerY: number,
   radius: number,
   active: boolean,
+  focused = false,
 ): void {
   const circle = new Graphics();
+  const fill = active ? C.active : focused ? C.focus : C.circle;
+  const stroke = active ? C.activeStroke : focused ? C.focusStroke : C.tileStroke;
+  const textColor = active ? C.activeText : C.text;
   circle
     .circle(centerX, centerY, radius)
-    .fill(active ? C.active : C.circle)
+    .fill(fill)
     .stroke({
-      width: active ? 2 : 1,
-      color: active ? C.activeStroke : C.tileStroke,
+      width: active ? 2 : focused ? 1.5 : 1,
+      color: stroke,
     });
   context.container.addChild(circle);
   context.addText(
@@ -248,7 +268,7 @@ function drawCircleValue(
     centerY - 7,
     {
       size: Math.min(14, Math.max(9, radius - 4)),
-      color: active ? C.activeText : C.text,
+      color: textColor,
       bold: true,
       anchorX: 0.5,
     },
@@ -314,7 +334,16 @@ const renderStack: SpecialPixiInstanceRenderer = (
       const absoluteIndex = array.values.length - 1 - index;
       const isTop = index === 0;
       const tileY = innerY + startRow + index * (tileHeight + 5);
-      drawTile(context, value, innerX, tileY, columnWidth, tileHeight, isTop);
+      drawTile(
+        context,
+        value,
+        innerX,
+        tileY,
+        columnWidth,
+        tileHeight,
+        isTop,
+        array.focusedIndices.includes(absoluteIndex),
+      );
       drawMarker(
         context,
         `[${absoluteIndex}]`,
@@ -386,7 +415,16 @@ function renderQueue(
     const absoluteIndex = array.values.length - visible.length + index;
     const isFront = absoluteIndex === frontIndex;
     const tileX = startX + index * (tileWidth + gap);
-    drawTile(context, value, tileX, tileY, tileWidth, tileHeight, isFront);
+    drawTile(
+      context,
+      value,
+      tileX,
+      tileY,
+      tileWidth,
+      tileHeight,
+      isFront,
+      array.focusedIndices.includes(absoluteIndex),
+    );
     if (isFront)
       drawMarker(
         context,
@@ -522,6 +560,7 @@ function renderList(
         nodeWidth,
         nodeHeight,
         index === 0,
+        object.focusedLabels.includes(label),
       );
     if (index < count - 1)
       drawArrow(
@@ -530,6 +569,7 @@ function renderList(
         rowY + nodeHeight / 2,
         nodeX + nodeWidth + gap - 4,
         rowY + nodeHeight / 2,
+        node.focusedFields.includes("next"),
       );
     drawMarker(
       context,
@@ -595,6 +635,7 @@ const renderNode: SpecialPixiInstanceRenderer = (
       centerY,
       innerX + innerWidth - 22,
       centerY,
+      NEXT_FIELDS.some((field) => object.focusedFields.includes(field)),
     );
     drawMarker(
       context,
@@ -605,7 +646,14 @@ const renderNode: SpecialPixiInstanceRenderer = (
     );
   }
   if (fieldOf(object, PREV_FIELDS)) {
-    drawArrow(context, centerX - 22, centerY + 0, innerX + 22, centerY);
+    drawArrow(
+      context,
+      centerX - 22,
+      centerY + 0,
+      innerX + 22,
+      centerY,
+      PREV_FIELDS.some((field) => object.focusedFields.includes(field)),
+    );
     drawMarker(
       context,
       "prev",
@@ -620,6 +668,11 @@ const renderNode: SpecialPixiInstanceRenderer = (
 /* Trees                                                               */
 /* ------------------------------------------------------------------ */
 
+interface TreeChildLink {
+  readonly path: string;
+  readonly linkField: string;
+}
+
 interface PlacedNode {
   readonly label: string;
   readonly depth: number;
@@ -627,58 +680,222 @@ interface PlacedNode {
   readonly value: string;
   /** Present when the node carries a priority (e.g. treap value·priority). */
   readonly priority?: string;
+  readonly children: readonly TreeChildLink[];
+}
+
+function isTreeRecord(
+  node: VisualObjectNode | undefined,
+): node is Extract<VisualObjectNode, { type: "instance" | "object" }> {
+  return Boolean(node && (node.type === "instance" || node.type === "object"));
+}
+
+function findTreeRootLabel(
+  byLabel: ReadonlyMap<string, VisualObjectNode>,
+  instance: VisualInstance,
+  preferSelf: boolean,
+): string | undefined {
+  if (preferSelf) {
+    return isTreeRecord(byLabel.get(instance.label))
+      ? instance.label
+      : undefined;
+  }
+  for (const field of ["root", "head", "top"]) {
+    const candidate = `${instance.label}.${field}`;
+    if (isTreeRecord(byLabel.get(candidate))) return candidate;
+  }
+  // If a Tree class stores value/links directly on itself rather than `.root`,
+  // fall back to treating the instance itself as the root node.
+  if (
+    fieldOf(instance, VALUE_FIELDS) &&
+    (byLabel.has(`${instance.label}.left`) ||
+      byLabel.has(`${instance.label}.right`) ||
+      byLabel.has(`${instance.label}.children`))
+  ) {
+    return instance.label;
+  }
+  return undefined;
+}
+
+function naryChildLinks(
+  byLabel: ReadonlyMap<string, VisualObjectNode>,
+  path: string,
+): TreeChildLink[] {
+  const container = byLabel.get(`${path}.children`);
+  if (!container) return [];
+  const links: TreeChildLink[] = [];
+  if (container.type === "array") {
+    for (let index = 0; index < container.values.length; index++) {
+      const childPath = `${path}.children.${index}`;
+      if (isTreeRecord(byLabel.get(childPath))) {
+        links.push({ path: childPath, linkField: "children" });
+      }
+    }
+    return links;
+  }
+  container.fields.forEach((field) => {
+    const childPath = `${path}.children.${field.name}`;
+    if (isTreeRecord(byLabel.get(childPath))) {
+      links.push({ path: childPath, linkField: "children" });
+    }
+  });
+  return links;
 }
 
 /**
  * Rebuilds a tree purely from projected path labels such as
- * `<tree>.root.left.right`, so no interpreter knowledge of trees is needed.
- * Columns come from an in-order walk, which produces the classic tidy tree
- * layout for binary search trees.
+ * `<tree>.root.left.right` or `<tree>.root.children.0`, so no interpreter
+ * knowledge of trees is needed. Binary trees use an in-order walk for tidy
+ * BST columns; N-ary trees center each parent over its children.
  */
 function collectTreeNodes(
   context: PixiRenderContext,
   instance: VisualInstance,
   maxNodes: number,
+  preferSelf = false,
 ): PlacedNode[] {
   const byLabel = new Map(
     context.objects.map((object) => [object.label, object] as const),
   );
-  const rootLabel = `${instance.label}.root`;
-  const root = byLabel.get(rootLabel);
-  if (!root || root.type !== "instance") return [];
+  const rootLabel = findTreeRootLabel(byLabel, instance, preferSelf);
+  if (!rootLabel) return [];
   const placed = new Map<string, PlacedNode>();
+  const visiting = new Set<string>();
   let columnCursor = 0;
-  const place = (path: string, depth: number): number => {
-    if (placed.size >= maxNodes) return columnCursor;
+  const place = (path: string, depth: number): number | undefined => {
+    if (placed.size >= maxNodes || visiting.has(path)) return undefined;
     const node = byLabel.get(path);
-    if (!node || node.type !== "instance") return columnCursor;
+    if (!isTreeRecord(node)) return undefined;
+    visiting.add(path);
+
     const leftPath = `${path}.left`;
     const rightPath = `${path}.right`;
-    const hasLeft = Boolean(byLabel.get(leftPath));
-    const hasRight = Boolean(byLabel.get(rightPath));
-    let ownColumn = columnCursor;
-    if (hasLeft) {
-      place(leftPath, depth + 1);
+    const hasLeft = isTreeRecord(byLabel.get(leftPath));
+    const hasRight = isTreeRecord(byLabel.get(rightPath));
+    const childrenLinks: TreeChildLink[] = [];
+    let ownColumn: number;
+
+    if (hasLeft || hasRight) {
+      if (hasLeft) {
+        place(leftPath, depth + 1);
+        childrenLinks.push({ path: leftPath, linkField: "left" });
+      }
       ownColumn = columnCursor;
       columnCursor += 1;
+      if (hasRight) {
+        place(rightPath, depth + 1);
+        childrenLinks.push({ path: rightPath, linkField: "right" });
+      }
     } else {
-      ownColumn = columnCursor;
-      columnCursor += 1;
+      const nary = naryChildLinks(byLabel, path);
+      const childCols: number[] = [];
+      for (const link of nary) {
+        const childCol = place(link.path, depth + 1);
+        if (childCol !== undefined) {
+          childCols.push(childCol);
+          childrenLinks.push(link);
+        }
+      }
+      if (childCols.length > 0) {
+        ownColumn = (childCols[0] + childCols[childCols.length - 1]) / 2;
+      } else {
+        ownColumn = columnCursor;
+        columnCursor += 1;
+      }
     }
-    if (hasRight) place(rightPath, depth + 1);
+
+    visiting.delete(path);
     const valueField = fieldOf(node, VALUE_FIELDS);
-    if (valueField)
+    if (valueField) {
       placed.set(path, {
         label: path,
         depth,
         column: ownColumn,
         value: valueField.value,
         priority: fieldOf(node, ["priority", "prio"])?.value,
+        children: childrenLinks,
       });
+    }
     return ownColumn;
   };
   place(rootLabel, 0);
   return [...placed.values()];
+}
+
+function drawPlacedTree(
+  context: PixiRenderContext,
+  object: VisualInstance,
+  nodes: readonly PlacedNode[],
+  innerX: number,
+  innerY: number,
+  innerWidth: number,
+  innerHeight: number,
+): void {
+  const maxDepth = Math.max(...nodes.map((node) => node.depth));
+  const maxColumn = Math.max(...nodes.map((node) => node.column)) + 1;
+  const levelHeight = Math.min(
+    44,
+    Math.max(24, (innerHeight - 14) / Math.max(1, maxDepth + 1)),
+  );
+  const spacing = innerWidth / Math.max(1, maxColumn);
+  const radius = Math.min(14, Math.max(8, Math.floor(spacing * 0.42)));
+  const byPath = new Map(nodes.map((node) => [node.label, node] as const));
+  const nodeRecords = new Map(
+    context.objects
+      .filter((candidate): candidate is Extract<VisualObjectNode, { type: "instance" | "object" }> =>
+        isTreeRecord(candidate),
+      )
+      .map((candidate) => [candidate.label, candidate] as const),
+  );
+  const centerOf = (node: PlacedNode): { x: number; y: number } => ({
+    x: innerX + spacing * (node.column + 0.5),
+    y: innerY + 12 + levelHeight * node.depth,
+  });
+  nodes.forEach((node) => {
+    const parent = nodeRecords.get(node.label);
+    for (const childLink of node.children) {
+      const child = byPath.get(childLink.path);
+      if (!child) continue;
+      const from = centerOf(node);
+      const to = centerOf(child);
+      drawArrow(
+        context,
+        from.x,
+        from.y + radius,
+        to.x,
+        to.y - radius,
+        Boolean(parent && parent.focusedFields.includes(childLink.linkField)),
+      );
+    }
+  });
+  nodes.forEach((node) => {
+    const center = centerOf(node);
+    const nodeRecord = nodeRecords.get(node.label);
+    const isFocused =
+      object.focusedLabels.includes(node.label) ||
+      Boolean(
+        nodeRecord &&
+          VALUE_FIELDS.some((field) =>
+            nodeRecord.focusedFields.includes(field),
+          ),
+      );
+    drawCircleValue(
+      context,
+      node.value,
+      center.x,
+      center.y,
+      radius,
+      node.depth === 0,
+      isFocused,
+    );
+    if (node.priority !== undefined)
+      drawMarker(
+        context,
+        `p${node.priority}`,
+        center.x,
+        center.y + radius + 6,
+        C.muted,
+      );
+  });
 }
 
 const renderTree: SpecialPixiInstanceRenderer = (
@@ -700,53 +917,12 @@ const renderTree: SpecialPixiInstanceRenderer = (
     width,
     height,
   );
-  const nodes = collectTreeNodes(context, object, 15);
+  const nodes = collectTreeNodes(context, object, 31, false);
   if (nodes.length === 0) {
     fieldLines(context, object, innerX, innerY, innerWidth);
     return;
   }
-  const maxDepth = Math.max(...nodes.map((node) => node.depth));
-  const maxColumn = Math.max(...nodes.map((node) => node.column)) + 1;
-  const levelHeight = Math.min(
-    44,
-    Math.max(24, (innerHeight - 14) / Math.max(1, maxDepth + 1)),
-  );
-  const spacing = innerWidth / Math.max(1, maxColumn);
-  const radius = 14;
-  const byPath = new Map(nodes.map((node) => [node.label, node] as const));
-  const centerOf = (node: PlacedNode): { x: number; y: number } => ({
-    x: innerX + spacing * (node.column + 0.5),
-    y: innerY + 12 + levelHeight * node.depth,
-  });
-  nodes.forEach((node) => {
-    const path = node.label;
-    for (const childPath of [`${path}.left`, `${path}.right`]) {
-      const child = byPath.get(childPath);
-      if (!child) continue;
-      const from = centerOf(node);
-      const to = centerOf(child);
-      drawArrow(context, from.x, from.y + radius, to.x, to.y - radius);
-    }
-  });
-  nodes.forEach((node) => {
-    const center = centerOf(node);
-    drawCircleValue(
-      context,
-      node.value,
-      center.x,
-      center.y,
-      radius,
-      node.depth === 0,
-    );
-    if (node.priority !== undefined)
-      drawMarker(
-        context,
-        `p${node.priority}`,
-        center.x,
-        center.y + radius + 6,
-        C.muted,
-      );
-  });
+  drawPlacedTree(context, object, nodes, innerX, innerY, innerWidth, innerHeight);
 };
 
 const renderTreeNode: SpecialPixiInstanceRenderer = (
@@ -757,6 +933,21 @@ const renderTreeNode: SpecialPixiInstanceRenderer = (
   width,
   height,
 ) => {
+  const nodes = collectTreeNodes(context, object, 31, true);
+  if (nodes.length > 1) {
+    const { innerX, innerY, innerWidth, innerHeight } = drawPanel(
+      context,
+      "TREE",
+      "root → leaves",
+      object,
+      x,
+      y,
+      width,
+      height,
+    );
+    drawPlacedTree(context, object, nodes, innerX, innerY, innerWidth, innerHeight);
+    return;
+  }
   const { innerX, innerY, innerWidth, innerHeight } = drawPanel(
     context,
     "TREE NODE",
@@ -771,29 +962,41 @@ const renderTreeNode: SpecialPixiInstanceRenderer = (
   const centerY = innerY + 34;
   const valueField = fieldOf(object, VALUE_FIELDS);
   if (valueField)
-    drawCircleValue(context, valueField.value, centerX, centerY, 16, true);
+    drawCircleValue(
+      context,
+      valueField.value,
+      centerX,
+      centerY,
+      16,
+      true,
+      VALUE_FIELDS.some((field) => object.focusedFields.includes(field)),
+    );
   else fieldLines(context, object, innerX, innerY, innerWidth);
   const childY = Math.min(innerY + innerHeight - 8, centerY + 40);
   const span = Math.max(44, innerWidth / 2.6);
-  if (fieldOf(object, ["left", "prev", "previous"])) {
+  const leftFields = ["left", "prev", "previous"];
+  const rightFields = ["right", "next"];
+  if (fieldOf(object, leftFields)) {
     drawArrow(
       context,
       centerX - 10,
       centerY + 14,
       centerX - span / 2,
       childY - 14,
+      leftFields.some((field) => object.focusedFields.includes(field)),
     );
   } else {
     drawMarker(context, "left: null", centerX - span / 2, childY - 8, C.faint);
   }
   drawMarker(context, "left", centerX - span / 2 - 12, centerY - 8, C.muted);
-  if (fieldOf(object, ["right", "next"])) {
+  if (fieldOf(object, rightFields)) {
     drawArrow(
       context,
       centerX + 10,
       centerY + 14,
       centerX + span / 2,
       childY - 14,
+      rightFields.some((field) => object.focusedFields.includes(field)),
     );
   } else {
     drawMarker(context, "right: null", centerX + span / 2, childY - 8, C.faint);
@@ -875,6 +1078,7 @@ function renderHeap(
         position.cy,
         radius,
         true,
+        array.focusedIndices.includes(0),
       );
       drawMarker(
         context,
@@ -886,12 +1090,15 @@ function renderHeap(
       return;
     }
     const parent = positions[Math.floor((index - 1) / 2)];
+    const parentFocused = array.focusedIndices.includes(Math.floor((index - 1) / 2));
+    const childFocused = array.focusedIndices.includes(index);
     drawArrow(
       context,
       parent.cx,
       parent.cy + radius,
       position.cx,
       position.cy - radius,
+      parentFocused || childFocused,
     );
     drawCircleValue(
       context,
@@ -900,6 +1107,7 @@ function renderHeap(
       position.cy,
       radius,
       false,
+      childFocused,
     );
   });
   const remaining = array.values.length - values.length;
@@ -1041,12 +1249,23 @@ const renderGraph: SpecialPixiInstanceRenderer = (
       const twoWay = (links.get(to) ?? []).some(
         (back) => graphNeighbor(back) === from,
       );
-      if (twoWay) drawEdge(context, startX, startY, endX, endY);
-      else drawArrow(context, startX, startY, endX, endY);
+      const edgeFocused =
+        object.focusedLabels.includes(from) ||
+        object.focusedLabels.includes(to);
+      if (twoWay) drawEdge(context, startX, startY, endX, endY, edgeFocused);
+      else drawArrow(context, startX, startY, endX, endY, edgeFocused);
     }
   });
   positions.forEach((position, name) => {
-    drawCircleValue(context, name, position.x, position.y, radius, false);
+    drawCircleValue(
+      context,
+      name,
+      position.x,
+      position.y,
+      radius,
+      false,
+      object.focusedLabels.includes(name),
+    );
   });
   const hidden = vertexes.length - shown.length;
   if (hidden > 0)
@@ -1194,6 +1413,7 @@ const GRAPH_CLASS_NAMES = ["graph", "adjacencylist"] as const;
 const TREE_CLASS_NAMES = [
   "tree",
   "binarytree",
+  "traversal tree",
   "treap",
   "bst",
   "binarysearchtree",
@@ -1233,6 +1453,29 @@ function itemCount(
   return 0;
 }
 
+function treeCardHeight(
+  instance: VisualInstance,
+  objects: readonly VisualObjectNode[],
+  emptyHeight: number,
+): number {
+  const prefix = `${instance.label}.`;
+  let maxDepth = 0;
+  let hasChildren = false;
+  for (const object of objects) {
+    if (!object.label.startsWith(prefix) || !isTreeRecord(object)) continue;
+    const rest = object.label.slice(prefix.length);
+    const segments = rest.split(".").filter((part) => part !== "children");
+    const depth =
+      segments[0] === "root" || segments[0] === "head" || segments[0] === "top"
+        ? segments.length - 1
+        : segments.length;
+    if (depth > 0) hasChildren = true;
+    if (depth > maxDepth) maxDepth = depth;
+  }
+  if (!hasChildren) return emptyHeight;
+  return Math.max(210, Math.min(340, 74 + (maxDepth + 1) * 44));
+}
+
 /**
  * Recommended card height for a special-rendered class instance, sized to
  * its content so cards show their values instead of truncating them — and
@@ -1257,9 +1500,9 @@ export function classCardHeight(
       key as (typeof TREE_NODE_CLASS_NAMES)[number],
     )
   )
-    return 170;
+    return treeCardHeight(instance, objects, 170);
   if (TREE_CLASS_NAMES.includes(key as (typeof TREE_CLASS_NAMES)[number]))
-    return 210;
+    return treeCardHeight(instance, objects, 210);
   if (HEAP_CLASS_NAMES.includes(key as (typeof HEAP_CLASS_NAMES)[number])) {
     const count = Math.max(1, itemCount(instance, objects, ARRAY_FIELDS));
     const levels = Math.floor(Math.log2(count)) + 1;
@@ -1278,6 +1521,16 @@ export function classCardHeight(
       : 0;
     return Math.max(120, Math.min(340, 68 + Math.max(1, rows) * 34));
   }
+  // Keyword fallbacks for user-defined class names (MyGraph, CustomList,
+  // TraversalTree, MyTreeNode, etc.) so they get a sensible card height
+  // even without an exact registry entry.
+  if (key.includes("graph")) return 280;
+  if (key.includes("listnode")) return 124;
+  if (key.includes("treenode") || (key.includes("tree") && key.includes("node")))
+    return treeCardHeight(instance, objects, 170);
+  if (key.includes("node")) return 124;
+  if (key.includes("list")) return 140;
+  if (key.includes("tree")) return treeCardHeight(instance, objects, 210);
   return 176;
 }
 
@@ -1314,6 +1567,7 @@ export const defaultClassRenderers: Readonly<
   bsttree: renderTree,
   searchtree: renderTree,
   avltree: renderTree,
+  "traversal tree": renderTree,
   minheap: (context, object, x, y, width, height) =>
     renderHeap(context, object, x, y, width, height, "min"),
   maxheap: (context, object, x, y, width, height) =>

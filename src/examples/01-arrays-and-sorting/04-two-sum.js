@@ -20,13 +20,13 @@ class TwoSum {
   }
 }
 
-let finder = new TwoSum();
-let numbers = [];
-let source = [4, 7, 11, 2, 15, 9];
+let vis finder = new TwoSum();
+let vis numbers = [];
+let vis source = [4, 7, 11, 2, 15, 9];
 for (let index = 0; index < source.length; index++) {
   numbers.push(source[index]);
 }
-let pair = finder.find(numbers, 17);
+let vis pair = finder.find(numbers, 17);
 console.log("numbers", numbers);
 console.log("pair indexes", pair);
 if (pair !== null) {

@@ -25,7 +25,7 @@ class Knapsack {
   }
 }
 
-let bag = new Knapsack(10);
+let vis bag = new Knapsack(10);
 let values = [];
 let weights = [];
 let valueSource = [10, 40, 30, 50];

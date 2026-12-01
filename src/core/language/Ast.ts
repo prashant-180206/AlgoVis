@@ -212,6 +212,8 @@ export class VariableDeclarationStatement extends Statement {
     public readonly initializer?: Expression,
     /** `let vis` declarations opt into the visualization mode. */
     public readonly visualized = false,
+    /** `let rec` declarations mark the binding as visible in recursion nodes. */
+    public readonly recursionVisible = false,
   ) {
     super(location);
   }
@@ -262,6 +264,8 @@ export class FunctionDeclaration extends Statement {
     public readonly body: BlockStatement,
     /** `novis function` keeps the call out of the visualization only. */
     public readonly visualized = true,
+    /** `rectrace function` records call/return events to draw a recursion tree. */
+    public readonly rectrace = false,
   ) {
     super(location);
   }
@@ -290,6 +294,22 @@ export class BreakStatement extends Statement {
 }
 export class ContinueStatement extends Statement {
   public constructor(location: SourceLocation) {
+    super(location);
+  }
+}
+export class FocusStatement extends Statement {
+  public constructor(
+    location: SourceLocation,
+    public readonly target: Expression,
+  ) {
+    super(location);
+  }
+}
+export class NoFocusStatement extends Statement {
+  public constructor(
+    location: SourceLocation,
+    public readonly target: Expression,
+  ) {
     super(location);
   }
 }

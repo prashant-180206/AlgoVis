@@ -24,6 +24,7 @@ class Graph {
     this.visited[start] = true;
     while (stack.length > 0) {
       let vertex = stack.pop();
+      focus graph.visited[vertex]
       order.push(vertex);
       let neighbours = this.adjacency[vertex];
       for (let index = 0; index < neighbours.length; index++) {
@@ -33,12 +34,13 @@ class Graph {
           stack.push(next);
         }
       }
+      nofocus graph.visited[vertex]
     }
     return order;
   }
 }
 
-let graph = new Graph();
+let vis graph = new Graph();
 graph.addEdge("A", "B");
 graph.addEdge("A", "C");
 graph.addEdge("B", "D");

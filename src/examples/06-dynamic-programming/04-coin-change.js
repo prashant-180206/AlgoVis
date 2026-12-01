@@ -40,7 +40,7 @@ class CoinChange {
   }
 }
 
-let changer = new CoinChange(28);
+let vis changer = new CoinChange(28);
 let coins = [];
 let coinSource = [25, 10, 5, 1];
 for (let index = 0; index < coinSource.length; index++) {

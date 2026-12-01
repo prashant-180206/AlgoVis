@@ -29,6 +29,7 @@ class Graph {
         rest.push(queue[index]);
       }
       queue = rest;
+      focus graph.visited[vertex]
       order.push(vertex);
       let neighbours = this.adjacency[vertex];
       for (let index = 0; index < neighbours.length; index++) {
@@ -38,12 +39,13 @@ class Graph {
           queue.push(next);
         }
       }
+      nofocus graph.visited[vertex]
     }
     return order;
   }
 }
 
-let graph = new Graph();
+let vis graph = new Graph();
 graph.addEdge("A", "B");
 graph.addEdge("A", "C");
 graph.addEdge("B", "D");

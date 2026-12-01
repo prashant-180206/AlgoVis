@@ -54,7 +54,7 @@ class TopologicalSort {
   }
 }
 
-let sorter = new TopologicalSort();
+let vis sorter = new TopologicalSort();
 sorter.addEdge("prep", "cook");
 sorter.addEdge("prep", "wash");
 sorter.addEdge("wash", "serve");

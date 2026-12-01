@@ -9,6 +9,7 @@ import {
   RuntimeObject,
   RuntimeValue,
 } from "../runtime/Values";
+import { RecursionTreeNode } from "../runtime/Runtime";
 
 export interface VisualVariable {
   readonly name: string;
@@ -36,6 +37,7 @@ export interface VisualArray {
   readonly label: string;
   readonly values: readonly string[];
   readonly activeIndices: readonly number[];
+  readonly focusedIndices: readonly number[];
 }
 
 export interface VisualInstance {
@@ -44,6 +46,8 @@ export interface VisualInstance {
   readonly label: string;
   readonly className: string;
   readonly fields: readonly VisualVariable[];
+  readonly focusedFields: readonly string[];
+  readonly focusedLabels: readonly string[];
 }
 
 export interface VisualObject {
@@ -51,6 +55,8 @@ export interface VisualObject {
   readonly id: string;
   readonly label: string;
   readonly fields: readonly VisualVariable[];
+  readonly focusedFields: readonly string[];
+  readonly focusedLabels: readonly string[];
 }
 
 export type VisualObjectNode = VisualArray | VisualInstance | VisualObject;
@@ -61,6 +67,10 @@ export interface VisualizationState {
   readonly activeOperation?: ExecutionEventType;
   readonly stepIndex: number;
   readonly rootEnvironmentId?: string;
+  /** Current recursion depth (0 when not inside a rectraced function). */
+  readonly recursionDepth: number;
+  /** Roots of the recursion tree built by rectraced functions. */
+  readonly recursionTree: readonly RecursionTreeNode[];
 }
 
 export class VisualizationProjector {
@@ -74,7 +84,9 @@ export class VisualizationProjector {
       const variables = hidden
         ? []
         : environment.variables.filter(
-            (variable) => variable.visualized && !variable.builtin,
+            (variable) =>
+              !variable.builtin &&
+              (variable.visualized || variable.isObject),
           );
       return { environment, hidden, variables };
     });
@@ -91,7 +103,7 @@ export class VisualizationProjector {
     }));
 
     const objects: VisualObjectNode[] = [];
-    const seen = new WeakSet<RuntimeObject>();
+    const globalSeen = new WeakSet<RuntimeObject>();
     entries.forEach(({ environment, hidden, variables }) => {
       if (hidden) return;
       // Match the inspector's scope policy: only live, global, and module
@@ -102,9 +114,24 @@ export class VisualizationProjector {
         environment.kind !== "module"
       )
         return;
-      variables.forEach((variable) =>
-        this.projectObject(variable.name, variable.value, objects, seen),
-      );
+      variables.forEach((variable) => {
+        // Avoid duplicating standalone cards for alias variables (e.g. a
+        // function parameter referencing an already-projected array or node),
+        // while letting each unvisited root structure project its full nested
+        // graph even if one of its child nodes was previously bound separately.
+        if (
+          variable.value instanceof RuntimeObject &&
+          globalSeen.has(variable.value)
+        )
+          return;
+        this.projectObject(
+          variable.name,
+          variable.value,
+          objects,
+          new WeakSet<RuntimeObject>(),
+          globalSeen,
+        );
+      });
     });
 
     const lastEvent = snapshot.events[snapshot.events.length - 1];
@@ -114,6 +141,8 @@ export class VisualizationProjector {
       activeOperation: lastEvent?.type,
       stepIndex: snapshot.stepIndex,
       rootEnvironmentId: snapshot.globalEnvironmentId,
+      recursionDepth: snapshot.recursionDepth,
+      recursionTree: snapshot.recursionTree,
     };
   }
 
@@ -122,22 +151,30 @@ export class VisualizationProjector {
     value: RuntimeValue,
     objects: VisualObjectNode[],
     seen: WeakSet<RuntimeObject>,
+    globalSeen: WeakSet<RuntimeObject>,
   ): void {
     if (value instanceof ArrayValue) {
       if (seen.has(value)) return;
       seen.add(value);
+      globalSeen.add(value);
       objects.push(this.projectArray(label, value));
       // Arrays of arrays (matrix rows, weighted graph edge pairs) surface as
       // their own projected rows so class renderers can draw them individually.
+      // Nested object arrays (such as tree `children`) also project elements so
+      // tree/node visualizers can walk all child nodes.
+      const nestedArray = label.includes(".");
       value.values.forEach((item, index) => {
         if (item instanceof ArrayValue)
-          this.projectObject(`${label}.${index}`, item, objects, seen);
+          this.projectObject(`${label}.${index}`, item, objects, seen, globalSeen);
+        else if (nestedArray)
+          this.projectNested(`${label}.${index}`, item, objects, seen, globalSeen);
       });
       return;
     }
     if (value instanceof InstanceValue) {
       if (seen.has(value)) return;
       seen.add(value);
+      globalSeen.add(value);
       objects.push({
         type: "instance",
         id: `${value.className}:${label}`,
@@ -146,15 +183,18 @@ export class VisualizationProjector {
         fields: [...value.properties.entries()].map(([name, item]) =>
           this.projectVariable(name, item),
         ),
+        focusedFields: [...value.focusedFields],
+        focusedLabels: [...value.focusedNested],
       });
       value.properties.forEach((item, name) =>
-        this.projectNested(`${label}.${name}`, item, objects, seen),
+        this.projectNested(`${label}.${name}`, item, objects, seen, globalSeen),
       );
       return;
     }
     if (value instanceof ObjectValue) {
       if (seen.has(value)) return;
       seen.add(value);
+      globalSeen.add(value);
       objects.push({
         type: "object",
         id: `object:${label}`,
@@ -162,9 +202,11 @@ export class VisualizationProjector {
         fields: [...value.properties.entries()].map(([name, item]) =>
           this.projectVariable(name, item),
         ),
+        focusedFields: [...value.focusedFields],
+        focusedLabels: [...value.focusedNested],
       });
       value.properties.forEach((item, name) =>
-        this.projectNested(`${label}.${name}`, item, objects, seen),
+        this.projectNested(`${label}.${name}`, item, objects, seen, globalSeen),
       );
     }
   }
@@ -174,13 +216,14 @@ export class VisualizationProjector {
     value: RuntimeValue,
     objects: VisualObjectNode[],
     seen: WeakSet<RuntimeObject>,
+    globalSeen: WeakSet<RuntimeObject>,
   ): void {
     if (
       value instanceof ArrayValue ||
       value instanceof InstanceValue ||
       value instanceof ObjectValue
     )
-      this.projectObject(label, value, objects, seen);
+      this.projectObject(label, value, objects, seen, globalSeen);
   }
 
   private projectArray(label: string, value: ArrayValue): VisualArray {
@@ -190,6 +233,7 @@ export class VisualizationProjector {
       label,
       values: value.values.map((item) => this.display(item)),
       activeIndices: [...value.activeIndices],
+      focusedIndices: [...value.focusedIndices],
     };
   }
 

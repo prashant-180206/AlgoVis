@@ -55,7 +55,7 @@ class Trie {
   }
 }
 
-let trie = new Trie();
+let vis trie = new Trie();
 trie.insert("al");
 trie.insert("algo");
 trie.insert("algorithm");
