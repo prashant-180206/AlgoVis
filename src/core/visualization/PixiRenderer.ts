@@ -94,7 +94,8 @@ export class PixiRenderer {
   private destroyed = false;
   private dragging = false;
   private lastPointer?: Point;
-  private viewTouched = false;
+  /** Fits once when the first visualized content appears, then leaves the view alone. */
+  private hasFitted = false;
 
   public registerClassRenderer(
     className: string,
@@ -144,7 +145,20 @@ export class PixiRenderer {
   public render(state: VisualizationState): void {
     this.state = state;
     this.draw();
-    if (!this.viewTouched) this.fitToView();
+    if (!this.hasFitted && this.hasContent()) {
+      this.hasFitted = true;
+      this.fitToView();
+    }
+  }
+
+  private hasContent(): boolean {
+    if (!this.state) return false;
+    return (
+      this.state.objects.length > 0 ||
+      this.state.environments.some(
+        (environment) => environment.variables.length > 0,
+      )
+    );
   }
 
   /** Labels nested under a special-rendered instance, drawn inside its card. */
@@ -160,7 +174,6 @@ export class PixiRenderer {
   }
 
   public panBy(deltaX: number, deltaY: number): void {
-    this.viewTouched = true;
     this.world.x += deltaX;
     this.world.y += deltaY;
   }
@@ -188,7 +201,6 @@ export class PixiRenderer {
     const current = this.world.scale.x;
     const scale = Math.min(4, Math.max(0.15, current * factor));
     if (scale === current) return;
-    this.viewTouched = true;
     const rect = canvas.getBoundingClientRect();
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
@@ -200,14 +212,15 @@ export class PixiRenderer {
   }
 
   public resetView(): void {
-    this.viewTouched = false;
+    this.hasFitted = true;
     this.fitToView();
   }
 
   /**
    * Scale and translate the world so the drawn content fits the visible
-   * canvas on both axes. Users retain free panning; any manual pan marks the
-   * view as "touched" so drawing new steps stops fighting their view.
+   * canvas on both axes. This runs automatically only for the first content,
+   * and on demand from the toolbar; later steps and resizes leave the
+   * user-controlled viewport alone.
    */
   private fitToView(): void {
     if (!this.app) return;
@@ -253,7 +266,6 @@ export class PixiRenderer {
     const height = Math.max(1, Math.floor(this.host.clientHeight));
     this.app.renderer.resize(width, height);
     this.draw();
-    if (!this.viewTouched) this.fitToView();
   }
 
   private draw(): void {
@@ -261,12 +273,25 @@ export class PixiRenderer {
     this.clearContent();
     const width = this.app.screen.width;
     const height = this.app.screen.height;
+    const hasVisualizedVariables = this.state.environments.some(
+      (environment) => environment.variables.length > 0,
+    );
+    if (!hasVisualizedVariables && this.state.objects.length === 0) {
+      this.addText(
+        "Declare a value with `let vis name = ...` to visualize it",
+        width / 2,
+        height / 2,
+        { size: 13, color: 0x8d9c90, anchorX: 0.5 },
+      );
+      return;
+    }
     const forest = buildEnvironmentForest(this.state.environments, {
-      shouldInclude: (environment) => environment.active,
+      shouldInclude: (environment) => !environment.hidden && environment.active,
       includeAncestors: (environment) =>
-        environment.kind === "global" ||
-        environment.active ||
-        environment.variables.some((variable) => !variable.builtin),
+        !environment.hidden &&
+        (environment.kind === "global" ||
+          environment.active ||
+          environment.variables.some((variable) => !variable.builtin)),
       rootId: this.state.rootEnvironmentId,
     });
     let y = 22;
@@ -370,14 +395,6 @@ export class PixiRenderer {
         yCursor += rowHeight + rowGap;
       });
       y = yCursor;
-    }
-    if (forest.length === 0 && this.state.objects.length === 0) {
-      this.addText(
-        "Run or step the program to materialize runtime objects",
-        width / 2,
-        height / 2,
-        { size: 13, color: 0x8d9c90, anchorX: 0.5 },
-      );
     }
   }
 

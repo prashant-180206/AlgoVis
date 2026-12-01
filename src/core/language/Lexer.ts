@@ -15,6 +15,8 @@ const keywords: Readonly<Record<string, TokenType>> = {
   let: TokenType.Let,
   const: TokenType.Const,
   var: TokenType.Var,
+  vis: TokenType.Vis,
+  novis: TokenType.NoVis,
   if: TokenType.If,
   else: TokenType.Else,
   for: TokenType.For,

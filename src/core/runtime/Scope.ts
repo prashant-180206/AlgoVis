@@ -7,6 +7,8 @@ export class Scope {
   private readonly bindings = new Map<string, RuntimeValue>();
   private readonly declaredTypes = new Map<string, TypeReference>();
   private readonly builtins = new Set<string>();
+  private readonly visualizedBindings = new Set<string>();
+  private hiddenFromVisualization = false;
 
   public constructor(
     public readonly parent?: Scope,
@@ -17,10 +19,13 @@ export class Scope {
     name: string,
     value: RuntimeValue,
     declaredType?: TypeReference,
+    visualized = false,
   ): void {
     this.bindings.set(name, value);
     this.builtins.delete(name);
     if (declaredType) this.declaredTypes.set(name, declaredType);
+    if (visualized) this.visualizedBindings.add(name);
+    else this.visualizedBindings.delete(name);
   }
 
   /** Defines a host-provided binding that the inspector can hide. */
@@ -28,10 +33,25 @@ export class Scope {
     this.bindings.set(name, value);
     this.declaredTypes.delete(name);
     this.builtins.add(name);
+    this.visualizedBindings.delete(name);
   }
 
   public isBuiltin(name: string): boolean {
     return this.builtins.has(name);
+  }
+
+  /** Whether this binding was declared with `let vis`. */
+  public isVisualized(name: string): boolean {
+    return this.visualizedBindings.has(name);
+  }
+
+  /** Marks a function's environment as omitted from the visualization. */
+  public hideFromVisualization(): void {
+    this.hiddenFromVisualization = true;
+  }
+
+  public isHiddenFromVisualization(): boolean {
+    return this.hiddenFromVisualization;
   }
 
   public assign(name: string, value: RuntimeValue): void {
@@ -83,6 +103,8 @@ export class Scope {
     this.bindings.clear();
     this.declaredTypes.clear();
     this.builtins.clear();
+    this.visualizedBindings.clear();
+    this.hiddenFromVisualization = false;
   }
   /** Lexical parent used for identifier lookup. */
   public get parentScope(): Scope | undefined {

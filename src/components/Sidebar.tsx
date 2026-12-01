@@ -1,12 +1,10 @@
-import { Boxes, Files, FolderOpen, Terminal } from "lucide-react";
+import { Files, FolderOpen, Terminal } from "lucide-react";
 import { Button } from "./ui/button";
 import { cn } from "../lib/utils";
 
 interface ActivityBarProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  visCollapsed: boolean;
-  onToggleVisualization: () => void;
   bottomOpen: boolean;
   onToggleBottomPanel: () => void;
   onOpenFolder: () => void;
@@ -15,8 +13,6 @@ interface ActivityBarProps {
 export function ActivityBar({
   sidebarOpen,
   onToggleSidebar,
-  visCollapsed,
-  onToggleVisualization,
   bottomOpen,
   onToggleBottomPanel,
   onOpenFolder,
@@ -42,16 +38,6 @@ export function ActivityBar({
         title="Open folder"
       >
         <FolderOpen className="h-4 w-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn("h-8 w-8", !visCollapsed && "bg-lime-300/10 text-lime-300")}
-        onClick={onToggleVisualization}
-        aria-label="Toggle visualization"
-        title={visCollapsed ? "Show visualization" : "Hide visualization"}
-      >
-        <Boxes className="h-4 w-4" />
       </Button>
       <Button
         variant="ghost"

@@ -210,6 +210,8 @@ export class VariableDeclarationStatement extends Statement {
     public readonly kind: "let" | "const" | "var",
     public readonly pattern: BindingPattern,
     public readonly initializer?: Expression,
+    /** `let vis` declarations opt into the visualization mode. */
+    public readonly visualized = false,
   ) {
     super(location);
   }
@@ -258,6 +260,8 @@ export class FunctionDeclaration extends Statement {
     public readonly name: string,
     public readonly parameters: readonly BindingPattern[],
     public readonly body: BlockStatement,
+    /** `novis function` keeps the call out of the visualization only. */
+    public readonly visualized = true,
   ) {
     super(location);
   }

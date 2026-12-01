@@ -1,10 +1,14 @@
-import { FolderOpen, RefreshCw,  } from "lucide-react";
+import { Code2, Eye, FolderOpen, RefreshCw } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { cn } from "../lib/utils";
 
+export type WorkspaceMode = "edit" | "visualize";
+
 interface NavbarProps {
   workspaceRoot?: string;
+  mode: WorkspaceMode;
+  onModeChange: (mode: WorkspaceMode) => void;
   playbackStatus: string;
   hasParseError: boolean;
   isPlaying: boolean;
@@ -19,6 +23,8 @@ interface NavbarProps {
 
 export function Navbar({
   workspaceRoot,
+  mode,
+  onModeChange,
   playbackStatus,
   hasParseError,
   isPlaying,
@@ -53,6 +59,28 @@ export function Navbar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className="flex items-center rounded-lg border border-white/8 bg-[#121612] p-0.5">
+          <Button
+            variant={mode === "edit" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => onModeChange("edit")}
+            aria-pressed={mode === "edit"}
+            title="Edit mode: write and run code"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+          <Button
+            variant={mode === "visualize" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => onModeChange("visualize")}
+            aria-pressed={mode === "visualize"}
+            title="Visualize mode: code and live visualization only"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Visualize
+          </Button>
+        </div>
         <span className="hidden items-center gap-2 px-2 text-[9px] uppercase tracking-[0.14em] text-zinc-600 sm:flex">
           <i
             className={cn(

@@ -32,7 +32,7 @@ import { BottomPanel } from "./components/BottomPanel";
 import { CodeEditor } from "./components/CodeEditor";
 import { EditorTabs } from "./components/EditorTabs";
 import { FileExplorer } from "./components/FileExplorer";
-import { Navbar } from "./components/Navbar";
+import { Navbar, type WorkspaceMode } from "./components/Navbar";
 import { ActivityBar } from "./components/Sidebar";
 import { VisualizationStage } from "./components/VisualizationStage";
 import {
@@ -56,15 +56,15 @@ const VIRTUAL_FILE = "Algorithm.js";
 
 const starterSource = `import { Stack } from "./modules/structures.js";
 
-let numbers = [5, 2, 9, 1, 7, 3];
-let total = 0;
+let vis numbers = [5, 2, 9, 1, 7, 3];
+let vis total = 0;
 
 for (let index = 0; index < numbers.length; index++) {
   total += numbers[index];
   console.log("running total", total);
 }
 
-let stack = new Stack();
+let vis stack = new Stack();
 stack.push(10);
 stack.push(20);
 let top = stack.pop();
@@ -124,16 +124,17 @@ function App() {
   const [openFiles, setOpenFiles] = useState<ReadonlyMap<string, string>>(
     () => new Map([[VIRTUAL_FILE, starterSource]]),
   );
-  const [activePath, setActivePath] = useState<string | undefined>(VIRTUAL_FILE);
+  const [activePath, setActivePath] = useState<string | undefined>(
+    VIRTUAL_FILE,
+  );
   const [dirtyPaths, setDirtyPaths] = useState<ReadonlySet<string>>(new Set());
   const [workspace, setWorkspace] = useState<WorkspaceProvider>();
   const [workspaceTree, setWorkspaceTree] = useState<WorkspaceNode>();
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string>();
+  const [mode, setMode] = useState<WorkspaceMode>("edit");
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [visCollapsed, setVisCollapsed] = useState(false);
   const [bottomOpen, setBottomOpen] = useState(true);
-  const visPanelRef = usePanelRef();
   const sidebarPanelRef = usePanelRef();
 
   const [snapshot, setSnapshot] = useState<RuntimeSnapshot>();
@@ -141,9 +142,9 @@ function App() {
   const [stepCursor, setStepCursor] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeed] = useState(3);
-  const [moduleSources, setModuleSources] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
+  const [moduleSources, setModuleSources] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
   const [moduleError, setModuleError] = useState<string>();
   const [moduleReload, setModuleReload] = useState(0);
   const [loadingModules, setLoadingModules] = useState(false);
@@ -293,8 +294,7 @@ function App() {
             ? "FAILED"
             : "FINISHED"
           : "PAUSED";
-  const previousSnapshot =
-    stepCursor > 0 ? steps[stepCursor - 1] : undefined;
+  const previousSnapshot = stepCursor > 0 ? steps[stepCursor - 1] : undefined;
   const openPaths = [...openFiles.keys()];
   const canSave =
     workspace !== undefined &&
@@ -303,18 +303,11 @@ function App() {
     dirtyPaths.has(activePath);
 
   useEffect(() => {
-    const panel = visPanelRef.current;
-    if (!panel) return;
-    if (visCollapsed) panel.collapse();
-    else panel.expand();
-  }, [visCollapsed, visPanelRef]);
-
-  useEffect(() => {
     const panel = sidebarPanelRef.current;
     if (!panel) return;
     if (sidebarOpen) panel.expand();
     else panel.collapse();
-  }, [sidebarOpen, sidebarPanelRef]);
+  }, [sidebarOpen, sidebarPanelRef, mode]);
 
   useEffect(() => {
     const interpreter = parsed.interpreter;
@@ -432,7 +425,9 @@ function App() {
     setModuleReload((value) => value + 1);
   }
 
-  async function applyWorkspaceProvider(provider: WorkspaceProvider): Promise<void> {
+  async function applyWorkspaceProvider(
+    provider: WorkspaceProvider,
+  ): Promise<void> {
     const tree = await provider.readTree();
     setWorkspace(provider);
     setWorkspaceTree(tree);
@@ -512,7 +507,9 @@ function App() {
       setWorkspaceTree(await workspace.readTree());
       setWorkspaceError(undefined);
     } catch (error) {
-      setWorkspaceError(`Unable to rename '${oldPath}': ${errorMessage(error)}`);
+      setWorkspaceError(
+        `Unable to rename '${oldPath}': ${errorMessage(error)}`,
+      );
     }
   }
 
@@ -615,7 +612,9 @@ function App() {
       setModuleReload((value) => value + 1);
       setWorkspaceError(undefined);
     } catch (error) {
-      setWorkspaceError(`Unable to save '${activePath}': ${errorMessage(error)}`);
+      setWorkspaceError(
+        `Unable to save '${activePath}': ${errorMessage(error)}`,
+      );
     }
   }
 
@@ -684,103 +683,105 @@ function App() {
 
   const editorPane = (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/8 px-2 py-1.5">
-        <Button
-          variant="default"
-          size="sm"
-          onClick={togglePlayback}
-          disabled={!parsed.interpreter || loadingModules}
-        >
-          {isPlaying ? (
-            <CirclePause className="h-3.5 w-3.5" />
-          ) : (
-            <CirclePlay className="h-3.5 w-3.5" />
-          )}
-          {isPlaying ? "Pause" : "Play"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="icon"
-          className="h-8 w-8"
-          onClick={stepBackward}
-          disabled={stepCursor <= 0}
-          aria-label="Previous step"
-          title="Previous step (left arrow)"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="secondary"
-          size="icon"
-          className="h-8 w-8"
-          onClick={stepForward}
-          disabled={
-            !parsed.interpreter ||
-            loadingModules ||
-            (status !== InterpreterStatus.Ready && stepCursor >= lastStep)
-          }
-          aria-label="Next step"
-          title="Next line (right arrow)"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={runToEnd}
-          disabled={!parsed.interpreter || loadingModules}
-        >
-          <FastForward className="h-3.5 w-3.5" />
-          Run to end
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={reset}
-          disabled={!parsed.interpreter}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset
-        </Button>
+      {mode == "visualize" && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-white/8 px-2 py-1.5">
+          <Button
+            variant="default"
+            size="sm"
+            onClick={togglePlayback}
+            disabled={!parsed.interpreter || loadingModules}
+          >
+            {isPlaying ? (
+              <CirclePause className="h-3.5 w-3.5" />
+            ) : (
+              <CirclePlay className="h-3.5 w-3.5" />
+            )}
+            {isPlaying ? "Pause" : "Play"}
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            className="h-8 w-8"
+            onClick={stepBackward}
+            disabled={stepCursor <= 0}
+            aria-label="Previous step"
+            title="Previous step (left arrow)"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            className="h-8 w-8"
+            onClick={stepForward}
+            disabled={
+              !parsed.interpreter ||
+              loadingModules ||
+              (status !== InterpreterStatus.Ready && stepCursor >= lastStep)
+            }
+            aria-label="Next step"
+            title="Next line (right arrow)"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={runToEnd}
+            disabled={!parsed.interpreter || loadingModules}
+          >
+            <FastForward className="h-3.5 w-3.5" />
+            Run to end
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={reset}
+            disabled={!parsed.interpreter}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </Button>
 
-        <div className="flex min-w-52 flex-1 items-center gap-2 border-l border-white/8 pl-3">
-          <span className="shrink-0 text-[9px] uppercase tracking-[0.12em] text-zinc-600">
-            Timeline
-          </span>
-          <input
-            className="min-w-0 flex-1 accent-lime-300"
-            type="range"
-            min="0"
-            max={lastStep}
-            value={stepCursor}
-            onChange={(event) => moveToStep(Number(event.target.value))}
-            disabled={steps.length <= 1}
-            aria-label="Execution timeline"
-          />
-          <span className="shrink-0 font-mono text-[9px] text-zinc-600">
-            {snapshot?.currentLocation
-              ? `L${snapshot.currentLocation.start.line}`
-              : "—"}
-          </span>
-        </div>
+          <div className="flex min-w-52 flex-1 items-center gap-2 border-l border-white/8 pl-3">
+            <span className="shrink-0 text-[9px] uppercase tracking-[0.12em] text-zinc-600">
+              Timeline
+            </span>
+            <input
+              className="min-w-0 flex-1 accent-lime-300"
+              type="range"
+              min="0"
+              max={lastStep}
+              value={stepCursor}
+              onChange={(event) => moveToStep(Number(event.target.value))}
+              disabled={steps.length <= 1}
+              aria-label="Execution timeline"
+            />
+            <span className="shrink-0 font-mono text-[9px] text-zinc-600">
+              {snapshot?.currentLocation
+                ? `L${snapshot.currentLocation.start.line}`
+                : "—"}
+            </span>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-2 text-[9px] uppercase tracking-[0.12em] text-zinc-600">
-          <Gauge className="hidden h-3.5 w-3.5 sm:block" />
-          <input
-            className="w-16 accent-lime-300"
-            type="range"
-            min="1"
-            max="5"
-            value={speed}
-            onChange={(event) => setSpeed(Number(event.target.value))}
-            aria-label="Execution speed"
-          />
-          <span className="font-mono text-zinc-500">{speedMs} ms</span>
-          <span className="font-mono text-zinc-500">
-            {steps.length === 0 ? 0 : stepCursor} / {lastStep}
-          </span>
+          <div className="flex shrink-0 items-center gap-2 text-[9px] uppercase tracking-[0.12em] text-zinc-600">
+            <Gauge className="hidden h-3.5 w-3.5 sm:block" />
+            <input
+              className="w-16 accent-lime-300"
+              type="range"
+              min="1"
+              max="5"
+              value={speed}
+              onChange={(event) => setSpeed(Number(event.target.value))}
+              aria-label="Execution speed"
+            />
+            <span className="font-mono text-zinc-500">{speedMs} ms</span>
+            <span className="font-mono text-zinc-500">
+              {steps.length === 0 ? 0 : stepCursor} / {lastStep}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="min-h-0 flex-1">
         {activePath ? (
@@ -792,6 +793,7 @@ function App() {
             }
             error={error}
             currentLocation={snapshot?.currentLocation}
+            followExecution={mode === "visualize"}
             onChange={updateSource}
           />
         ) : (
@@ -824,6 +826,8 @@ function App() {
     <main className="flex h-screen min-h-0 flex-col overflow-hidden bg-[#0d100e] text-zinc-100 selection:bg-lime-300/30">
       <Navbar
         workspaceRoot={workspace?.root}
+        mode={mode}
+        onModeChange={setMode}
         playbackStatus={playbackStatus}
         hasParseError={Boolean(parsed.error)}
         isPlaying={isPlaying}
@@ -837,112 +841,133 @@ function App() {
       />
 
       <div className="flex min-h-0 flex-1">
-        <ActivityBar
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((value) => !value)}
-          visCollapsed={visCollapsed}
-          onToggleVisualization={() => setVisCollapsed((value) => !value)}
-          bottomOpen={bottomOpen}
-          onToggleBottomPanel={() => setBottomOpen((value) => !value)}
-          onOpenFolder={() => void openFolder()}
-        />
-
-        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-          <ResizablePanel
-            panelRef={sidebarPanelRef}
-            defaultSize="20%"
-            minSize="180px"
-            maxSize="520px"
-            collapsible
-            collapsedSize="0px"
-          >
-            <FileExplorer
-              tree={workspaceTree}
-              workspaceName={workspace?.name}
-              activePath={activePath}
-              dirtyPaths={dirtyPaths}
-              loading={workspaceLoading}
-              onOpenFile={(path) => void openWorkspaceFile(path)}
-              onRefresh={() => void refreshWorkspace()}
-              onCreateFile={createWorkspaceFile}
-              onCreateFolder={createWorkspaceDirectory}
-              onOpenFolder={() => void openFolder()}
-              onRenameFile={renameWorkspacePath}
-              onDeleteFile={deleteWorkspacePath}
-            />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="80%" minSize="30%">
-            <section className="flex h-full min-h-0 min-w-0 flex-col">
-          <EditorTabs
-            paths={openPaths}
-            activePath={activePath}
-            dirtyPaths={dirtyPaths}
-            canSave={canSave}
-            onSelect={(path) => {
-              setIsPlaying(false);
-              setActivePath(path);
-            }}
-            onClose={closeFile}
-            onSave={() => void saveActiveFile()}
+        {mode === "edit" ? (
+          <ActivityBar
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen((value) => !value)}
+            bottomOpen={bottomOpen}
+            onToggleBottomPanel={() => setBottomOpen((value) => !value)}
+            onOpenFolder={() => void openFolder()}
           />
+        ) : null}
 
-          {workspaceError ? (
-            <div className="flex shrink-0 items-center gap-2 border-b border-red-400/20 bg-red-400/5 px-3 py-1.5 text-[11px] text-red-300">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 flex-1 truncate" title={workspaceError}>
-                {workspaceError}
-              </span>
-              <button
-                className="rounded p-0.5 text-red-300/60 hover:bg-white/10 hover:text-red-200"
-                onClick={() => setWorkspaceError(undefined)}
-                type="button"
-                aria-label="Dismiss"
+        <ResizablePanelGroup
+          key={mode}
+          orientation="horizontal"
+          className="min-h-0 flex-1"
+        >
+          {mode === "edit" ? (
+            <>
+              <ResizablePanel
+                panelRef={sidebarPanelRef}
+                defaultSize="20%"
+                minSize="180px"
+                maxSize="520px"
+                collapsible
+                collapsedSize="0px"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
+                <FileExplorer
+                  tree={workspaceTree}
+                  workspaceName={workspace?.name}
+                  activePath={activePath}
+                  dirtyPaths={dirtyPaths}
+                  loading={workspaceLoading}
+                  onOpenFile={(path) => void openWorkspaceFile(path)}
+                  onRefresh={() => void refreshWorkspace()}
+                  onCreateFile={createWorkspaceFile}
+                  onCreateFolder={createWorkspaceDirectory}
+                  onOpenFolder={() => void openFolder()}
+                  onRenameFile={renameWorkspacePath}
+                  onDeleteFile={deleteWorkspacePath}
+                />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+            </>
           ) : null}
+          <ResizablePanel
+            defaultSize={mode === "edit" ? "80%" : "100%"}
+            minSize="30%"
+          >
+            <section className="flex h-full min-h-0 min-w-0 flex-col">
+              <EditorTabs
+                paths={openPaths}
+                activePath={activePath}
+                dirtyPaths={dirtyPaths}
+                canSave={canSave}
+                onSelect={(path) => {
+                  setIsPlaying(false);
+                  setActivePath(path);
+                }}
+                onClose={closeFile}
+                onSave={() => void saveActiveFile()}
+              />
 
-          <ResizablePanelGroup orientation="vertical" className="min-h-0 flex-1">
-            <ResizablePanel defaultSize="70%" minSize="30%">
-              <ResizablePanelGroup orientation="horizontal" className="h-full">
-                <ResizablePanel defaultSize="60%" minSize="25%">
-                  {editorPane}
-                </ResizablePanel>
-                <ResizableHandle withHandle />
-                <ResizablePanel
-                  panelRef={visPanelRef}
-                  defaultSize="40%"
-                  minSize="15%"
-                  maxSize="75%"
-                  collapsible
-                  collapsedSize="0%"
+              {workspaceError ? (
+                <div className="flex shrink-0 items-center gap-2 border-b border-red-400/20 bg-red-400/5 px-3 py-1.5 text-[11px] text-red-300">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    title={workspaceError}
+                  >
+                    {workspaceError}
+                  </span>
+                  <button
+                    className="rounded p-0.5 text-red-300/60 hover:bg-white/10 hover:text-red-200"
+                    onClick={() => setWorkspaceError(undefined)}
+                    type="button"
+                    aria-label="Dismiss"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+
+              {mode === "visualize" ? (
+                <ResizablePanelGroup
+                  orientation="horizontal"
+                  className="min-h-0 flex-1"
                 >
-                  <VisualizationStage
-                    visualization={visualization}
-                    stepIndex={stepCursor}
-                    stepCount={steps.length}
-                  />
-                </ResizablePanel>
-              </ResizablePanelGroup>
-            </ResizablePanel>
-            {bottomOpen ? (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel defaultSize="30%" minSize="12%" maxSize="60%">
-                  <BottomPanel
-                    snapshot={snapshot}
-                    previousSnapshot={previousSnapshot}
-                    error={error}
-                    status={playbackStatus}
-                    stepIndex={stepCursor}
-                    stepCount={steps.length}
-                  />
-                </ResizablePanel>
-              </>
-            ) : null}
-            </ResizablePanelGroup>
+                  <ResizablePanel defaultSize="50%" minSize="25%">
+                    {editorPane}
+                  </ResizablePanel>
+                  <ResizableHandle withHandle />
+                  <ResizablePanel defaultSize="50%" minSize="20%">
+                    <VisualizationStage
+                      visualization={visualization}
+                      stepIndex={stepCursor}
+                      stepCount={steps.length}
+                    />
+                  </ResizablePanel>
+                </ResizablePanelGroup>
+              ) : (
+                <ResizablePanelGroup
+                  orientation="vertical"
+                  className="min-h-0 flex-1"
+                >
+                  <ResizablePanel defaultSize="70%" minSize="30%">
+                    {editorPane}
+                  </ResizablePanel>
+                  {bottomOpen ? (
+                    <>
+                      <ResizableHandle withHandle />
+                      <ResizablePanel
+                        defaultSize="30%"
+                        minSize="12%"
+                        maxSize="60%"
+                      >
+                        <BottomPanel
+                          snapshot={snapshot}
+                          previousSnapshot={previousSnapshot}
+                          error={error}
+                          status={playbackStatus}
+                          stepIndex={stepCursor}
+                          stepCount={steps.length}
+                        />
+                      </ResizablePanel>
+                    </>
+                  ) : null}
+                </ResizablePanelGroup>
+              )}
             </section>
           </ResizablePanel>
         </ResizablePanelGroup>

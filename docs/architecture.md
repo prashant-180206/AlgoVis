@@ -47,6 +47,8 @@ The current syntax includes:
 - Literals: numbers, strings, booleans, `null`, and `undefined`.
 - Identifiers, `this`, arrays, and object literals.
 - `let`, `const`, and `var` declarations.
+- `let vis name = value` declarations opt a binding into the visualization; `vis` is only valid after `let` and applies to every name in a destructuring pattern.
+- `novis function name(...) { ... }` marks a function as plumbing: it executes normally but its call frame and local scopes are omitted from the visualization.
 - Assignments and compound assignments: `=`, `+=`, `-=`, `*=`, `/=`.
 - Arithmetic, comparison, equality, logical, unary, increment, and decrement operators.
 - Calls, member access, and index access.
@@ -203,7 +205,8 @@ Events contain an optional source location and a payload of stable data. Payload
 
 `VisualizationProjector.project(snapshot)` converts runtime snapshots into:
 
-- `VisualEnvironment` entries with variables, active state, kind, and parent IDs.
+- `VisualEnvironment` entries with variables, active state, kind, and parent IDs. Every environment is retained so call frames and nested blocks keep their parent chain; only bindings flagged `visualized` by a `let vis` declaration are projected into variable rows. Environments created by `novis function` carry `hidden: true` and are skipped by the renderer while remaining in the list for correct re-parenting. The runtime snapshot still contains every binding for the inspector.
+
 - `VisualArray` objects with values and active indices.
 - `VisualInstance` objects with class names and fields.
 - `VisualObject` objects with generic properties.
@@ -216,7 +219,7 @@ The projector uses an identity-based `WeakSet<RuntimeObject>` to deduplicate ref
 - Arrays render as indexed tiles with active indices highlighted.
 - Instances and objects render as field panels, including imported linked lists and trees.
 - The world container can be panned by dragging or with the wheel.
-- `resetView()` restores the viewport, and the stage's Fullscreen button expands the canvas host.
+- The view fits once when first visualized content appears; later steps and resizes leave the viewport alone. `resetView()` restores it on demand, and the stage's Fullscreen button expands the canvas host.
 
 `VisualizationStage.tsx` creates the renderer asynchronously with `app.init()`, feeds it new `VisualizationState` objects after each step, and destroys the Pixi application on unmount. The renderer rebuilds its display list from the projection for each step, so it never reads scopes, call frames, or mutable runtime values.
 

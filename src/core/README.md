@@ -26,6 +26,8 @@ source -> Lexer -> Token[] -> Parser -> Program/AST -> Interpreter -> RuntimeSna
 The current language supports JavaScript-like:
 
 - `let`, `const`, and `var` declarations.
+- `let vis name = value` to opt a binding into the visualization (including destructured bindings).
+- `novis function name(...) { ... }` to execute a helper normally while omitting its call frame and local scopes from the visualization.
 - Numbers, strings, booleans, `null`, and `undefined`.
 - Arrays, object literals, member access, and indexes.
 - Arithmetic, comparisons, logical operators, unary operators, increments, and compound assignments.
@@ -56,7 +58,7 @@ Use `RuntimeSnapshot` as the UI boundary. It contains globals, all retained envi
 
 `Runtime.steps` is the playback timeline: one snapshot per executed statement, captured before the statement runs. It includes nested statements in blocks, loops, and function bodies. Use `Interpreter.steps` for step-forward/back navigation and `RuntimeSnapshot.currentLocation` for the editor's current-line highlight. Use `Runtime.snapshots` when fine-grained per-event state is needed.
 
-Host-provided bindings such as `console` are flagged with `builtin: true`; UIs should hide or group them separately from user variables.
+Host-provided bindings such as `console` are flagged with `builtin: true`; UIs should hide or group them separately from user variables. Bindings declared with `let vis` are flagged `visualized: true`; `VisualizationProjector` uses that flag to decide what reaches the visualization stage. Environments created by a `novis function` are flagged `hiddenFromVisualization: true`; the projector keeps them in the environment list for parent-chain integrity and marks them `hidden` in the visual state.
 
 When adding a mutable runtime value, update:
 
@@ -71,7 +73,7 @@ When adding a mutable runtime value, update:
 
 `PixiRenderer` supports:
 
-- A nested environment forest with dim inactive ancestors and child blocks drawn inside parent blocks.
+- A nested environment forest with dim inactive ancestors and child blocks drawn inside parent blocks. Hidden `novis function` environments are skipped, and their children attach to the nearest visible ancestor so the call stack stays intact.
 - Generic instance and object field panels with recursive, cycle-safe child projection.
 - Array rendering with active index highlighting.
 - `registerClassRenderer()` for Queue, LinkedList, Tree, or any other class-specific visual.

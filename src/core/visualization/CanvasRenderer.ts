@@ -49,14 +49,17 @@ export class CanvasRenderer {
     this.drawBackdrop(context, width, height);
     context.save();
     context.translate(this.offsetX, this.offsetY);
-    const environmentHeight = this.drawEnvironments(
-      context,
-      state.environments,
-      width,
-      24,
+    const environments = state.environments.filter(
+      (environment) => !environment.hidden,
     );
+    const hasVisualizedContent =
+      state.objects.length > 0 ||
+      environments.some((environment) => environment.variables.length > 0);
+    const environmentHeight = hasVisualizedContent
+      ? this.drawEnvironments(context, environments, width, 24)
+      : 0;
     const objectY = 36 + environmentHeight;
-    if (state.objects.length === 0 && state.environments.length === 0)
+    if (!hasVisualizedContent)
       this.drawEmptyState(context, width, height);
     else
       state.objects.forEach((object, index) =>
@@ -317,7 +320,7 @@ export class CanvasRenderer {
     context.font = "14px 'IBM Plex Sans', sans-serif";
     context.textAlign = "center";
     context.fillText(
-      "Run or step the program to materialize runtime objects",
+      "Declare a value with `let vis name = ...` to visualize it",
       width / 2,
       height / 2,
     );

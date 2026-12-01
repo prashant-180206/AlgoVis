@@ -158,6 +158,7 @@ export class Runtime {
           scope.id === this.globals.id ||
           frameScopeIds.has(scope.id) ||
           (this.activeBlockScopes.has(scope.id) && entries.length > 0),
+        hiddenFromVisualization: scope.isHiddenFromVisualization(),
         kind:
           scope.id === this.globals.id
             ? "global"
@@ -222,6 +223,7 @@ export class Runtime {
       className: value instanceof InstanceValue ? value.className : undefined,
       isObject: object && !(value instanceof PrimitiveValue),
       builtin: scope.isBuiltin(name),
+      visualized: scope.isVisualized(name),
     };
   }
 
@@ -287,12 +289,14 @@ export interface VariableSnapshot {
   readonly className?: string;
   readonly isObject?: boolean;
   readonly builtin?: boolean;
+  readonly visualized?: boolean;
 }
 export interface EnvironmentSnapshot {
   readonly id: string;
   readonly parentId?: string;
   readonly kind: "global" | "module" | "function" | "block";
   readonly active: boolean;
+  readonly hiddenFromVisualization?: boolean;
   readonly variables: readonly VariableSnapshot[];
 }
 export interface CallFrameSnapshot {

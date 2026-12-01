@@ -136,6 +136,15 @@ export class Parser {
   private exportDeclaration(keyword: Token): Statement {
     if (this.match(TokenType.Class))
       return this.classDeclaration(this.previous());
+    if (this.match(TokenType.NoVis)) {
+      const marker = this.previous();
+      if (!this.match(TokenType.Function))
+        throw new ParserError(
+          "'novis' can only be used before a function declaration.",
+          marker.location,
+        );
+      return this.functionDeclaration(this.previous(), false);
+    }
     if (this.match(TokenType.Function))
       return this.functionDeclaration(this.previous());
     if (this.match(TokenType.Let, TokenType.Const, TokenType.Var))
@@ -155,6 +164,15 @@ export class Parser {
     if (this.match(TokenType.LeftBrace)) return this.block(this.previous());
     if (this.match(TokenType.Let, TokenType.Const, TokenType.Var))
       return this.variableDeclaration(this.previous());
+    if (this.match(TokenType.NoVis)) {
+      const marker = this.previous();
+      if (!this.match(TokenType.Function))
+        throw new ParserError(
+          "'novis' can only be used before a function declaration.",
+          marker.location,
+        );
+      return this.functionDeclaration(this.previous(), false);
+    }
     if (this.match(TokenType.Function))
       return this.functionDeclaration(this.previous());
     if (this.match(TokenType.Class))
@@ -289,6 +307,14 @@ export class Parser {
     keyword: Token,
     consumeSemicolon = true,
   ): Statement {
+    // `let vis name = value` opts a binding into the visualization panel.
+    // The marker is intentionally limited to `let` so the syntax stays clear.
+    const visualized = this.match(TokenType.Vis);
+    if (visualized && keyword.type !== TokenType.Let)
+      throw new ParserError(
+        "'vis' can only be used with 'let'.",
+        this.previous().location,
+      );
     const pattern = this.bindingPattern();
     const initializer = this.match(TokenType.Equal)
       ? this.expression()
@@ -299,9 +325,13 @@ export class Parser {
       keyword.lexeme as "let" | "const" | "var",
       pattern,
       initializer,
+      visualized,
     );
   }
-  private functionDeclaration(keyword: Token): Statement {
+  private functionDeclaration(
+    keyword: Token,
+    visualized = true,
+  ): Statement {
     const name = this.consume(
       TokenType.Identifier,
       "Expected a function name.",
@@ -324,6 +354,7 @@ export class Parser {
       name.lexeme,
       parameters,
       body,
+      visualized,
     );
   }
   private classDeclaration(keyword: Token): Statement {

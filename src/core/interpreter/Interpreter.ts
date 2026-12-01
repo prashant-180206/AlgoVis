@@ -207,7 +207,12 @@ export class Interpreter {
       const value = statement.initializer
         ? this.evaluate(statement.initializer, scope)
         : new PrimitiveValue(undefined);
-      const bindings = this.bindPattern(statement.pattern, value, scope);
+      const bindings = this.bindPattern(
+        statement.pattern,
+        value,
+        scope,
+        statement.visualized,
+      );
       bindings.forEach(({ name, value: boundValue }) =>
         this.writeEvent(statement, name, boundValue),
       );
@@ -395,9 +400,10 @@ export class Interpreter {
     pattern: BindingPattern,
     value: RuntimeValue,
     scope: Scope,
+    visualized = false,
   ): { name: string; value: RuntimeValue }[] {
     if (pattern instanceof IdentifierPattern) {
-      scope.define(pattern.name, value);
+      scope.define(pattern.name, value, undefined, visualized);
       return [{ name: pattern.name, value }];
     }
     if (pattern instanceof ObjectBindingPattern) {
@@ -406,6 +412,7 @@ export class Interpreter {
           property.value,
           this.destructuredProperty(value, property.key),
           scope,
+          visualized,
         ),
       );
     }
@@ -416,6 +423,7 @@ export class Interpreter {
               element,
               this.destructuredProperty(value, String(index)),
               scope,
+              visualized,
             )
           : [],
       );
@@ -451,6 +459,9 @@ export class Interpreter {
     const caller = this.runtime.callStack[this.runtime.callStack.length - 1];
     const locals = this.createScope(closure, caller?.locals ?? closure);
     if (receiver) locals.define("this", receiver);
+    // `novis function` omits the call frame from the visualization only; the
+    // scope is still created and executes normally.
+    if (!declaration.visualized) locals.hideFromVisualization();
     declaration.parameters.forEach((parameter, index) =>
       this.bindPattern(
         parameter,
@@ -887,7 +898,12 @@ export class Interpreter {
     });
   }
   private createScope(parent: Scope, environmentParent?: Scope): Scope {
-    return this.runtime.registerScope(new Scope(parent, environmentParent));
+    const scope = this.runtime.registerScope(new Scope(parent, environmentParent));
+    // Block/loop/closure scopes inside a hidden function stay hidden too, so
+    // `novis function` removes the whole local environment subtree without
+    // affecting execution or calls it makes to other functions.
+    if (parent.isHiddenFromVisualization()) scope.hideFromVisualization();
+    return scope;
   }
   private primitive(value: RuntimeValue): unknown {
     if (value instanceof PrimitiveValue) return value.value;

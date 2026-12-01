@@ -8,12 +8,99 @@ import { Card, CardHeader } from "./ui/card";
 type EditorInstance = Parameters<OnMount>[0];
 type MonacoInstance = Parameters<OnMount>[1];
 
+let algovisLanguageRegistered = false;
+
+/**
+ * Monaco only knows JavaScript, and `let vis` is not valid JavaScript. Register
+ * a small AlgoVis language instead so the editor highlights the keyword and
+ * never reports false syntax errors for it.
+ */
+function registerAlgoVisLanguage(monaco: MonacoInstance): void {
+  if (algovisLanguageRegistered) return;
+  algovisLanguageRegistered = true;
+  // Fast refresh can re-run this module; do not register the language twice.
+  if (
+    monaco.languages
+      .getLanguages()
+      .some((item: { id: string }) => item.id === "algovis")
+  )
+    return;
+  monaco.languages.register({ id: "algovis" });
+  monaco.languages.setLanguageConfiguration("algovis", {
+    comments: { lineComment: "//", blockComment: ["/*", "*/"] },
+    brackets: [
+      ["{", "}"],
+      ["[", "]"],
+      ["(", ")"],
+    ],
+    autoClosingPairs: [
+      { open: "{", close: "}" },
+      { open: "[", close: "]" },
+      { open: "(", close: ")" },
+      { open: '"', close: '"' },
+      { open: "'", close: "'" },
+    ],
+  });
+  monaco.languages.setMonarchTokensProvider("algovis", {
+    keywords: [
+      "let",
+      "const",
+      "var",
+      "vis",
+      "novis",
+      "if",
+      "else",
+      "for",
+      "while",
+      "in",
+      "function",
+      "class",
+      "return",
+      "break",
+      "continue",
+      "new",
+      "this",
+      "import",
+      "export",
+      "from",
+      "as",
+      "true",
+      "false",
+      "null",
+      "undefined",
+    ],
+    tokenizer: {
+      root: [
+        [
+          /[A-Za-z_$][\w$]*/,
+          { cases: { "@keywords": "keyword", "@default": "identifier" } },
+        ],
+        [/\d+(\.\d+)?/, "number"],
+        [/"([^"\\]|\\.)*"/, "string"],
+        [/'([^'\\]|\\.)*'/, "string"],
+        [/\/\/.*$/, "comment"],
+        [/\/\*/, "comment", "@comment"],
+        [/[{}()\[\]]/, "@brackets"],
+        [/[=><!~?:&|+\-*\/^%]/, "operator"],
+        [/[;,.]/, "delimiter"],
+      ],
+      comment: [
+        [/[^/*]+/, "comment"],
+        [/\*\//, "comment", "@pop"],
+        [/[/*]/, "comment"],
+      ],
+    },
+  });
+}
+
 interface CodeEditorProps {
   source: string;
   fileName?: string;
   filePath?: string;
   error?: string;
   currentLocation?: SourceLocation;
+  /** Keep the viewport centered on the execution line (visualization mode). */
+  followExecution?: boolean;
   onChange: (value: string) => void;
 }
 
@@ -23,6 +110,7 @@ export function CodeEditor({
   filePath,
   error,
   currentLocation,
+  followExecution = false,
   onChange,
 }: CodeEditorProps) {
   const editorRef = useRef<EditorInstance | undefined>(undefined);
@@ -39,10 +127,6 @@ export function CodeEditor({
   const configureEditor: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: false,
-      noSyntaxValidation: false,
-    });
     editor.focus();
   };
 
@@ -76,13 +160,17 @@ export function CodeEditor({
         },
       },
     ]);
-    // Reveal only when the execution line actually moved. Editing text
-    // re-runs this effect with the same highlighted line; re-revealing then
-    // would yank the viewport back while the user is typing.
+    // In visualization mode the execution line always stays in view. In edit
+    // mode, reveal only when the line actually moved so typing is not
+    // interrupted by a viewport jump.
+    if (followExecution) {
+      editor.revealLineInCenterIfOutsideViewport(startLine);
+      revealedLineRef.current = startLine;
+      return;
+    }
     if (revealedLineRef.current === startLine) return;
     revealedLineRef.current = startLine;
-    // editor.revealLineInCenterIfOutsideViewport(startLine);
-  }, [currentLocation, source]);
+  }, [currentLocation, source, followExecution]);
 
   return (
     <Card className="flex h-full min-h-0 flex-col" title={filePath}>
@@ -101,8 +189,8 @@ export function CodeEditor({
       <div className="min-h-0 flex-1 bg-[#111411] py-2">
         <Editor
           height="100%"
-          defaultLanguage="javascript"
-          language="javascript"
+          defaultLanguage="algovis"
+          language="algovis"
           theme="algovis-dark"
           value={source}
           onChange={(value) => onChange(value ?? "")}
@@ -122,6 +210,7 @@ export function CodeEditor({
             tabSize: 2,
           }}
           beforeMount={(monaco) => {
+            registerAlgoVisLanguage(monaco);
             monaco.editor.defineTheme("algovis-dark", {
               base: "vs-dark",
               inherit: true,
@@ -157,7 +246,7 @@ export function CodeEditor({
       ) : null}
       <div className="flex shrink-0 items-center justify-between border-t border-white/8 px-4 py-2 text-[10px] uppercase tracking-[0.12em] text-zinc-600">
         <span className="flex items-center gap-1.5">
-          <Code2 className="h-3 w-3" /> IntelliSense enabled
+          <Code2 className="h-3 w-3" /> AlgoVis syntax
         </span>
         <span>{source.split("\n").length} lines</span>
       </div>

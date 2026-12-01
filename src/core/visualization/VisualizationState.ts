@@ -25,6 +25,8 @@ export interface VisualEnvironment {
   readonly parentId?: string;
   readonly kind: "global" | "module" | "function" | "block";
   readonly active: boolean;
+  /** `novis function` environments are kept for hierarchy but never drawn. */
+  readonly hidden?: boolean;
   readonly variables: readonly VisualVariable[];
 }
 
@@ -63,30 +65,48 @@ export interface VisualizationState {
 
 export class VisualizationProjector {
   public project(snapshot: RuntimeSnapshot): VisualizationState {
-    const environments = snapshot.environments.map((environment) => ({
+    // Keep every environment so the projected list still carries the full
+    // parent chain (call stack + lexical nesting). Only the variable rows are
+    // filtered down to `let vis` bindings; dropping environments here would
+    // re-parent calls straight onto global and flatten the nest.
+    const entries = snapshot.environments.map((environment) => {
+      const hidden = environment.hiddenFromVisualization === true;
+      const variables = hidden
+        ? []
+        : environment.variables.filter(
+            (variable) => variable.visualized && !variable.builtin,
+          );
+      return { environment, hidden, variables };
+    });
+
+    const environments = entries.map(({ environment, hidden, variables }) => ({
       id: environment.id,
       parentId: environment.parentId,
       kind: environment.kind,
       active: environment.active,
-      variables: environment.variables.map((variable) =>
+      hidden,
+      variables: variables.map((variable) =>
         this.projectVariable(variable.name, variable.value, variable),
       ),
     }));
+
     const objects: VisualObjectNode[] = [];
     const seen = new WeakSet<RuntimeObject>();
-    snapshot.environments
-      .filter(
-        (environment) =>
-          environment.active ||
-          environment.kind === "global" ||
-          environment.kind === "module",
+    entries.forEach(({ environment, hidden, variables }) => {
+      if (hidden) return;
+      // Match the inspector's scope policy: only live, global, and module
+      // bindings contribute data-structure cards.
+      if (
+        !environment.active &&
+        environment.kind !== "global" &&
+        environment.kind !== "module"
       )
-      .forEach((environment) =>
-        environment.variables.forEach((variable) => {
-          if (!variable.builtin)
-            this.projectObject(variable.name, variable.value, objects, seen);
-        }),
+        return;
+      variables.forEach((variable) =>
+        this.projectObject(variable.name, variable.value, objects, seen),
       );
+    });
+
     const lastEvent = snapshot.events[snapshot.events.length - 1];
     return {
       environments,

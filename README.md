@@ -23,7 +23,12 @@ The interpreter is not the browser's JavaScript engine. The editor uses JavaScri
 
 ## Current UI
 
-The main screen is an execution workspace with six connected areas.
+The main screen has two workspace modes, switched from the header:
+
+- **Edit**: the file explorer, code editor, execution toolbar, and bottom runtime panel are available. The visualization stage is not mounted.
+- **Visualize**: only the code editor and live visualization are shown, and the editor keeps the current execution line in view automatically. File explorer and bottom panels are hidden.
+
+The screen is built from six connected areas.
 
 ### 1. Project header
 
@@ -65,9 +70,23 @@ The step controls operate on `Interpreter.steps`, a pre-recorded timeline of `Ru
 
 `src/components/VisualizationStage.tsx` hosts the PixiJS renderer.
 
+Only bindings declared with `let vis` are projected; ordinary variables stay available to the interpreter and runtime inspector but do not appear on the stage. Destructuring is supported, so `let vis { root } = tree` marks each bound name. The full environment list is still projected so call frames and nested block scopes keep their parent chain; only the variable rows are filtered.
+
+Plumbing helpers can be hidden from the visualization without changing execution:
+
+```js
+novis function swap(items, left, right) {
+  let temp = items[left];
+  items[left] = items[right];
+  items[right] = temp;
+}
+```
+
+`novis` is only valid before a `function` declaration. The helper still runs and mutates values normally; its call frame and local block scopes are simply omitted from the stage.
+
 It displays:
 
-- Nested environment blocks (global, module, function, and block scopes) with their user variable bindings. Ancestor scopes remain visible as dim context, so nested blocks read as blocks inside blocks.
+- Nested environment blocks (global, module, function, and block scopes) with their visualized variable bindings. Ancestor scopes remain visible as dim context, so nested blocks read as blocks inside blocks.
 - Arrays with indexed tiles and active-index highlighting.
 - Generic objects and class instances as field panels. Linked nodes and other references are projected recursively and cycle-safely.
 - A step number and active operation footer.
@@ -78,12 +97,14 @@ The canvas supports:
 
 - Pointer dragging to pan.
 - Wheel movement to pan.
-- Fit visualization to reset the viewport.
+- Fit visualization to reset the viewport manually.
 - Fullscreen mode for the visualization surface.
+
+The view fits itself once when the first visualized content appears. It no longer re-fits automatically on later steps or panel resizes, so manual panning and zooming stay under user control.
 
 `src/core/visualization/PixiRenderer.ts` builds the PixiJS scene graph from the projected state. It does not read scopes or runtime values directly. `CanvasRenderer.ts` is retained as a flat Canvas 2D fallback. `VisualizationStage` accepts an optional `configureRenderer` callback so class-specific Pixi renderers can be registered during initialization.
 
-Well-known data-structure classes are visualized purely by class name through `src/core/visualization/ClassVisualizers.ts` — no interpreter built-ins or script registration needed. `Stack` (any casing) renders LIFO tiles with a TOP marker, `Queue`/`Deque` render front/rear tiles, `LinkedList`/`List` renders a node chain by reconstructing it from projected path labels (`<list>.head.next…`), `Heap`/`MinHeap`/`MaxHeap`/`PriorityQueue` render the backing array as a indexed tree, `Tree`/`BST`/`BinarySearchTree` renders an in-order binary tree layout from `<tree>.root.left…` paths, and `ListNode`/`TreeNode`/`Graph` have dedicated cards. Nested objects belonging to such an instance (its `items` array, its `root` nodes) are absorbed into the class card instead of being drawn as duplicate tiles. `VisualizationStage` registers these defaults before calling `configureRenderer`, so custom registrations can override any name. When the drawn content is taller or wider than the stage, the world is scaled to fit both axes; manual panning is preserved until the fit view button is used.
+Well-known data-structure classes are visualized purely by class name through `src/core/visualization/ClassVisualizers.ts` — no interpreter built-ins or script registration needed. `Stack` (any casing) renders LIFO tiles with a TOP marker, `Queue`/`Deque` render front/rear tiles, `LinkedList`/`List` renders a node chain by reconstructing it from projected path labels (`<list>.head.next…`), `Heap`/`MinHeap`/`MaxHeap`/`PriorityQueue` render the backing array as a indexed tree, `Tree`/`BST`/`BinarySearchTree` renders an in-order binary tree layout from `<tree>.root.left…` paths, and `ListNode`/`TreeNode`/`Graph` have dedicated cards. Nested objects belonging to such an instance (its `items` array, its `root` nodes) are absorbed into the class card instead of being drawn as duplicate tiles. `VisualizationStage` registers these defaults before calling `configureRenderer`, so custom registrations can override any name. Only `let vis` bindings are projected, and the fit view button is manual after the first fit.
 
 ### 5. Runtime inspector
 
@@ -280,25 +301,27 @@ Runtime behavior belongs in `src/core/runtime` and `src/core/interpreter`. Drawi
 
 ## Current language example
 
-The starter program demonstrates imports, loops, arrays, instance fields, method calls, mutation, and output:
+The starter program demonstrates imports, loops, arrays, instance fields, method calls, mutation, output, and `let vis`:
 
 ```js
 import { Stack } from "./modules/structures.js";
 
-let numbers = [5, 2, 9, 1, 7, 3];
-let total = 0;
+let vis numbers = [5, 2, 9, 1, 7, 3];
+let vis total = 0;
 
 for (let index = 0; index < numbers.length; index++) {
   total += numbers[index];
   console.log("running total", total);
 }
 
-let stack = new Stack();
+let vis stack = new Stack();
 stack.push(10);
 stack.push(20);
 let top = stack.pop();
 console.log("top", top, "total", total);
 ```
+
+`vis` is a keyword that may only follow `let`. It marks the declared binding (or every name in a destructuring pattern) as visible in the visualization. Use it for the structures and values you want to watch; leave loop counters and temporary values unmarked to keep the stage focused. `novis function name(...) { ... }` is the function-level counterpart: the helper still executes normally, but its call frame and local scopes are omitted from the visualization.
 
 `public/modules/structures.js` also provides `Queue`, `ListNode`, `LinkedList`, and `TreeNode` as examples for custom data-structure programs.
 

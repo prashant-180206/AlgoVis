@@ -1,6 +1,14 @@
 // Bubble sort — classic O(n^2) comparison sort.
 // Watch the array tiles activate as neighbours are compared and swapped.
 
+// `novis` keeps this plumbing helper out of the visualization; it still runs
+// normally.
+novis function swap(items, left, right) {
+  let temp = items[left];
+  items[left] = items[right];
+  items[right] = temp;
+}
+
 class BubbleSort {
   constructor(items) {
     this.items = [];
@@ -18,9 +26,7 @@ class BubbleSort {
       for (let index = 0; index < length - 1 - pass; index++) {
         this.compares++;
         if (this.items[index] > this.items[index + 1]) {
-          let swap = this.items[index];
-          this.items[index] = this.items[index + 1];
-          this.items[index + 1] = swap;
+          swap(this.items, index, index + 1);
           this.swaps++;
           swapped = true;
         }
@@ -33,13 +39,13 @@ class BubbleSort {
   }
 }
 
-let numbers = [];
+let vis numbers = [];
 let source = [7, 2, 9, 4, 1, 8, 3];
 for (let index = 0; index < source.length; index++) {
   numbers.push(source[index]);
 }
 
-let sorter = new BubbleSort(numbers);
+let vis sorter = new BubbleSort(numbers);
 let sorted = sorter.sort();
 console.log(sorted);
 console.log("swaps", sorter.swaps, "compares", sorter.compares);

@@ -11,6 +11,8 @@ export enum TokenType {
   Let = "Let",
   Const = "Const",
   Var = "Var",
+  Vis = "Vis",
+  NoVis = "NoVis",
   If = "If",
   Else = "Else",
   For = "For",
