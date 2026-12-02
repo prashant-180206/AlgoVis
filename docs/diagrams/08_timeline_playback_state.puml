@@ -1,0 +1,43 @@
+@startuml
+!theme cerulean
+
+title Timeline Playback State Machine
+
+state "READY" as Ready <<initial>>
+state "PAUSED" as Paused
+state "RUNNING" as Running
+state "FINISHED" as Finished
+state "FAILED" as Failed
+state "INVALID" as Invalid
+
+[*] --> Ready
+
+Ready --> Running : Play / togglePlayback()
+Ready --> PAUSED : Next / stepForward()
+Ready --> INVALID : parse error
+PAUSED --> Running : Play / togglePlayback()
+PAUSED --> PAUSED : Previous / stepBackward()
+PAUSED --> PAUSED : Timeline scrub / moveToStep()
+PAUSED --> Ready : Reset / reset()
+RUNNING --> PAUSED : Pause / togglePlayback()
+RUNNING --> FINISHED : stepCursor >= last step
+RUNNING --> FAILED : interpreter ERROR
+FINISHED --> Ready : Run to End (restarts)
+FINISHED --> FINISHED : Run to End (jump to last)
+FAILED --> Ready : Reset / reset()
+INVALID --> Ready : fix source / re-parse
+
+note right of Running
+  setInterval advances stepCursor\nat speedMs interval (150-900ms).
+  Each step sets snapshot from\nsteps[stepCursor].
+end note
+
+note right of PAUSED
+  Browsing timeline does not mutate\ninterpreter state. Cursor only moves\nover already-recorded snapshots.
+end note
+
+note right of Ready
+  Initial READY snapshot shown\nbefore first execution.
+end note
+
+@enduml

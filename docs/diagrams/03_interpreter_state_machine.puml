@@ -1,0 +1,40 @@
+@startuml
+!theme cerulean
+
+title Interpreter State Machine
+
+state "Ready" as Ready <<initial>>
+state "Running" as Running
+state "Paused" as Paused
+state "Finished" as Finished
+state "Failed" as Failed
+
+[*] --> Ready
+
+Ready --> Running : start() / run()
+Ready --> Running : step() (first call builds trace)
+Running --> Paused : pause()
+Running --> Finished : PROGRAM_FINISHED event
+Running --> Failed : ERROR event
+Paused --> Running : resume / stepForward()
+Paused --> Ready : reset()
+Finished --> Ready : reset() (restarts from beginning)
+Failed --> Ready : reset()
+
+note right of Running
+  Each step emits STATEMENT event,
+  executes the statement, updates status,
+  and records a RuntimeSnapshot.
+end note
+
+note right of Finished
+  Final step captured after completion.
+  Running again restarts from step 0.
+end note
+
+note right of Failed
+  ERROR event emitted.
+  Runtime state preserved for inspection.
+end note
+
+@enduml

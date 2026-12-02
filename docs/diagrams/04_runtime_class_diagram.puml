@@ -1,0 +1,213 @@
+@startuml
+!theme cerulean
+
+title Runtime Environment, Scope, and Value Hierarchy
+
+skinparam classAttributeIconSize 0
+
+abstract class RuntimeObject {
+  + abstract runtimeType: string
+}
+
+class PrimitiveValue {
+  + value: RuntimePrimitive
+  + runtimeType: string
+  + toString(): string
+}
+
+class ArrayValue {
+  + id: string
+  + values: RuntimeValue[]
+  + activeIndices: Set<number>
+  + focusedIndices: Set<number>
+  + elementType?: TypeReference
+  + copy(): ArrayValue
+  + read(index): RuntimeValue
+  + write(index, value): void
+  + activate(...indices): void
+  + length: number
+}
+
+class ObjectValue {
+  + properties: Map<string, RuntimeValue>
+  + focusedFields: Set<string>
+  + focusedNested: Set<string>
+  + focusField(field): void
+  + focusNested(label): void
+}
+
+class InstanceValue {
+  + className: string
+  + methods: ReadonlyMap<string, FunctionValue>
+}
+
+class ClassValue {
+  + name: string
+  + methods: ReadonlyMap<string, FunctionValue>
+  + construct(args): InstanceValue
+}
+
+class ArrayPointerValue {
+  + array: ArrayValue
+  + index: number
+  + value: RuntimeValue
+}
+
+class FunctionValue {
+  + name: string
+  + parameters: (string | BindingPattern)[]
+  + declarationLocation: SourceLocation
+  + call(...args): RuntimeValue
+  + receiverCall?(receiver, args): RuntimeValue
+}
+
+class Scope {
+  + id: string
+  + parentScope?: Scope
+  + environmentParent?: Scope
+  + define(name, value): void
+  + defineBuiltin(name, value): void
+  + assign(name, value): void
+  + get(name): RuntimeValue
+  + hasOwn(name): boolean
+  + entries(): [string, RuntimeValue][]
+  + isBuiltin(name): boolean
+  + isVisualized(name): boolean
+  + isHiddenFromVisualization(): boolean
+}
+
+class CallFrame {
+  + functionName: string
+  + locals: Scope
+  + callLocation?: SourceLocation
+}
+
+class RuntimeClassRegistry {
+  + registerBuiltins(): void
+  + register(className, definition): void
+}
+
+class RuntimeClassDefinition {
+  + typeName: string
+  + methods: Map<string, (receiver, args, runtime) => RuntimeValue>
+  + isAssignable?(other): boolean
+}
+
+class Runtime {
+  + globals: Scope
+  + callStack: CallFrame[]
+  + frameHistory: FrameHistoryEntry[]
+  + snapshots: RuntimeSnapshot[]
+  + steps: RuntimeSnapshot[]
+  + trace: ExecutionTrace
+  + recursionDepth: number
+  + recursionTree: RecursionTreeNode[]
+  + registerScope(scope): Scope
+  + registerModuleScope(scope): Scope
+  + enterFrame(frame): void
+  + leaveFrame(): void
+  + recordStep(location): RuntimeSnapshot
+  + snapshot(): RuntimeSnapshot
+  + copyValue(value): RuntimeValue
+  + resetExecution(): void
+}
+
+class RuntimeSnapshot {
+  + stepIndex: number
+  + currentLocation?: SourceLocation
+  + callStack: CallFrame[]
+  + environments: EnvironmentSnapshot[]
+  + events: ExecutionEvent[]
+  + globals: VariableSnapshot[]
+  + globalEnvironmentId: string
+  + frames: CallFrameSnapshot[]
+  + frameHistory: FrameHistoryEntry[]
+  + recursionDepth: number
+  + recursionTree: RecursionTreeNode[]
+}
+
+class EnvironmentSnapshot {
+  + id: string
+  + parentId?: string
+  + kind: "global" | "module" | "function" | "block"
+  + active: boolean
+  + hiddenFromVisualization: boolean
+  + variables: VariableSnapshot[]
+}
+
+class VariableSnapshot {
+  + name: string
+  + value: RuntimeValue
+  + environmentId?: string
+  + runtimeType?: string
+  + objectId?: string
+  + className?: string
+  + builtin: boolean
+  + visualized: boolean
+}
+
+class ExecutionEvent {
+  + type: ExecutionEventType
+  + location?: SourceLocation
+  + payload: any
+}
+
+class ExecutionTrace {
+  + record(event): void
+  + all(): ExecutionEvent[]
+  + clear(): void
+}
+
+enum ExecutionEventType {
+  PROGRAM_STARTED
+  STATEMENT
+  READ
+  WRITE
+  COMPARE
+  CALL
+  METHOD
+  RETURN
+  ERROR
+  PROGRAM_FINISHED
+}
+
+RuntimeObject <|-- PrimitiveValue
+RuntimeObject <|-- ArrayValue
+RuntimeObject <|-- ObjectValue
+RuntimeObject <|-- InstanceValue
+RuntimeObject <|-- ClassValue
+RuntimeObject <|-- ArrayPointerValue
+RuntimeObject <|-- FunctionValue
+ObjectValue <|-- InstanceValue
+
+Runtime "1" *-- "1" globals : Scope
+Runtime "1" *-- "*" callStack : CallFrame
+Runtime "1" *-- "*" snapshots : RuntimeSnapshot
+Runtime "1" *-- "*" steps : RuntimeSnapshot
+Runtime "1" *-- "1" trace : ExecutionTrace
+Runtime "1" *-- "*" knownScopes : Scope
+Runtime "1" *-- "1" classes : RuntimeClassRegistry
+
+CallFrame "1" -- "1" locals : Scope
+
+Scope "1" o-- "0..1" parentScope : Scope
+Scope "1" o-- "0..1" environmentParent : Scope
+
+ClassValue "1" *-- "*" methods : FunctionValue
+InstanceValue "1" *-- "*" methods : FunctionValue
+
+ExecutionTrace "1" *-- "*" events : ExecutionEvent
+
+note right of Scope
+  Environment kinds: global, module,
+  function, block. Parent IDs form a
+  forest, not a flat list.
+end note
+
+note right of RuntimeSnapshot
+  Snapshots copy mutable arrays and
+  object fields so React history can
+  safely retain them.
+end note
+
+@enduml

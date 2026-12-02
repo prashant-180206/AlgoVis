@@ -1,0 +1,53 @@
+@startuml
+!theme cerulean
+
+title Module Import Resolution
+
+autonumber
+
+actor "Program" as Program
+participant "App.tsx" as App
+participant "ModuleRegistry" as Registry
+participant "Parser" as Parser
+participant "Interpreter" as Interpreter
+participant "HTTP / Workspace" as Fetcher
+
+Program -> App : import { Stack } from "./modules/structures.js"
+App -> Parser : scan program for ImportDeclaration
+Parser --> App : ImportDeclaration[]
+
+loop For each import
+  App -> App : resolve URL relative to importing module\n(base URL = page URL for entry)
+  alt Module already loaded
+    App -> Registry : has(id)?
+    Registry --> App : cached source
+  else Module not loaded
+    App -> Fetcher : fetch(id) or workspace.readFile(path)
+    Fetcher --> App : module source text
+    App -> Parser : parseProgram(moduleSource)
+    Parser --> App : valid AST (or error)
+    App -> Registry : setResolvedSource(id, source)
+    App -> Interpreter : evaluate module once in cached scope
+    Interpreter --> App : module scope registered (kind: module)
+    alt Module has nested imports
+      App -> Parser : scan module for imports
+      loop Recursive resolution
+        App -> Fetcher : fetch nested module
+        ...
+      end
+    end
+  end
+end
+
+Interpreter --> App : copied bindings into importing scope
+App --> Program : imports available for use
+
+note right of Interpreter
+  Module initialization suppresses\nRuntime.recordStep() and events.\nModule setup does not pollute\nmain program trace.
+end note
+
+note left of Registry
+  Source-only registry. Host fetches\ntext; interpreter parses and evaluates.\nNo host eval() or dynamic JS.
+end note
+
+@enduml

@@ -1,0 +1,118 @@
+@startuml
+!theme cerulean
+
+title Visualization Pipeline
+
+package "Input" {
+  class RuntimeSnapshot {
+    + stepIndex: number
+    + environments: EnvironmentSnapshot[]
+    + callStack: CallFrame[]
+    + events: ExecutionEvent[]
+    + globals: VariableSnapshot[]
+  }
+}
+
+package "Projection Layer" {
+  class VisualizationProjector {
+    + project(snapshot): VisualizationState
+  }
+  class VisualizationState {
+    + environments: VisualEnvironment[]
+    + objects: VisualObject[]
+    + stepIndex: number
+    + recursionDepth: number
+    + recursionTree: RecursionTreeNode[]
+  }
+  class EnvironmentTree {
+    + buildForest(snapshot): VisualEnvironment[]
+  }
+}
+
+package "Visual Objects" {
+  class VisualEnvironment {
+    + id: string
+    + parentId?: string
+    + kind: "global" | "module" | "function" | "block"
+    + active: boolean
+    + hidden: boolean
+    + variables: VisualVariable[]
+  }
+  class VisualVariable {
+    + name: string
+    + value: string
+    + visualized: boolean
+    + builtin: boolean
+    + objectId?: string
+    + className?: string
+  }
+  class VisualArray {
+    + id: string
+    + values: string[]
+    + activeIndices: Set<number>
+  }
+  class VisualInstance {
+    + id: string
+    + className: string
+    + fields: Map<string, string>
+  }
+  class VisualObject {
+    + id: string
+    + properties: Map<string, string>
+  }
+}
+
+package "Rendering Layer" {
+  class PixiRenderer {
+    + app: Application
+    + registerClassRenderer(name, callback): void
+    + render(state): void
+    + panBy(dx, dy): void
+    + resetView(): void
+  }
+  class CanvasRenderer {
+    + registerClassRenderer(name, callback): void
+    + render(state): void
+  }
+  class ClassVisualizers {
+    + Stack(): void
+    + Queue(): void
+    + LinkedList(): void
+    + Heap(): void
+    + Tree(): void
+    + Graph(): void
+  }
+}
+
+RuntimeSnapshot --> VisualizationProjector : project()
+VisualizationProjector --> EnvironmentTree : build nested forest
+VisualizationProjector --> VisualizationState : produce renderer-safe state
+VisualizationProjector --> RuntimeSnapshot : read environments (read-only)
+VisualizationProjector ..> WeakSet : identity-based deduplication
+
+VisualizationState --> VisualEnvironment : contains
+VisualizationState --> VisualObject : contains
+VisualEnvironment --> VisualVariable : contains
+VisualVariable ..> VisualArray : references
+VisualVariable ..> VisualInstance : references
+VisualVariable ..> VisualObject : references
+
+VisualizationState --> PixiRenderer : feed state
+VisualizationState --> CanvasRenderer : fallback feed
+PixiRenderer --> ClassVisualizers : class-specific drawing
+PixiRenderer ..> EnvironmentTree : nested panel layout
+
+note right of VisualizationProjector
+  Only let vis bindings are projected.
+  novis function environments carry
+  hidden: true and are skipped by renderer.
+  Projection is cycle-safe via WeakSet.
+end note
+
+note right of PixiRenderer
+  Rebuilds display list from projection
+  each step. Never reads scopes, call
+  frames, or mutable runtime values.
+end note
+
+@enduml

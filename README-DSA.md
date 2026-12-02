@@ -71,7 +71,7 @@ The `Parser` is a recursive-descent parser. It holds the token array and a mutab
 **Algorithm:** Single-pass character-by-character scan
 
 ```
-while index < source.length:
+while index < source.length:****
   switch character:
     whitespace → skip
     // or /* → consume comment

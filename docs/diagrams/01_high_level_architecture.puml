@@ -1,0 +1,96 @@
+@startuml
+!theme cerulean
+
+title AlgoVis High-Level Architecture
+
+package "User Interface Layer" {
+  rectangle "App.tsx\n(React + Vite)" as App
+  rectangle "CodeEditor.tsx\n(Monaco Editor)" as CodeEditor
+  rectangle "VisualizationStage.tsx\n(PixiJS Renderer)" as VisStage
+  rectangle "RuntimeInspector.tsx" as RuntimeInspector
+  rectangle "ExecutionFeed.tsx\n(Console + Event Trace)" as ExecutionFeed
+  rectangle "FileExplorer.tsx" as FileExplorer
+  rectangle "BottomPanel.tsx" as BottomPanel
+  rectangle "Navbar.tsx\n(Workspace Mode Switch)" as Navbar
+}
+
+package "Core Language Engine (TypeScript)" {
+  rectangle "Lexer\n(src/core/language/Lexer.ts)" as Lexer
+  rectangle "Parser\n(src/core/language/Parser.ts)" as Parser
+  rectangle "AST Nodes\n(src/core/language/Ast.ts)" as AST
+  rectangle "Interpreter\n(src/core/interpreter/Interpreter.ts)" as Interpreter
+  rectangle "Runtime\n(src/core/runtime/Runtime.ts)" as Runtime
+  rectangle "Scope & Environments\n(src/core/runtime/Scope.ts)" as Scope
+  rectangle "Runtime Values\n(src/core/runtime/Values.ts)" as Values
+  rectangle "Runtime Classes\n(src/core/runtime/RuntimeClass.ts)" as RuntimeClasses
+  rectangle "ModuleRegistry\n(src/core/modules/ModuleRegistry.ts)" as ModuleRegistry
+  rectangle "ExecutionEvent & Trace\n(src/core/execution/ExecutionEvent.ts)" as Events
+}
+
+package "Visualization" {
+  rectangle "VisualizationProjector\n(src/core/visualization/VisualizationState.ts)" as Projector
+  rectangle "EnvironmentTree\n(src/core/visualization/EnvironmentTree.ts)" as EnvTree
+  rectangle "PixiRenderer\n(src/core/visualization/PixiRenderer.ts)" as PixiRenderer
+  rectangle "ClassVisualizers\n(src/core/visualization/ClassVisualizers.ts)" as ClassVisualizers
+  rectangle "CanvasRenderer\n(src/core/visualization/CanvasRenderer.ts)" as CanvasRenderer
+}
+
+package "Desktop Shell (Tauri + Rust)" {
+  rectangle "Tauri Window\n(src-tauri/src/main.rs)" as TauriWindow
+  rectangle "Workspace Provider\n(src-tauri/src/lib.rs)" as WorkspaceProvider
+  rectangle "Examples Library\n(ensure_examples_dir)" as ExamplesLib
+}
+
+package "External Assets" {
+  folder "public/modules/*.js\n(Importable AlgoVis modules)" as Modules
+  folder "src/examples/*.js\n(Bundled example library)" as Examples
+}
+
+App --> CodeEditor : owns source state
+App --> VisStage : feeds VisualizationState
+App --> RuntimeInspector : shows snapshot
+App --> ExecutionFeed : shows events
+App --> FileExplorer : workspace tree
+App --> BottomPanel : inspector + feed
+App --> Navbar : mode toggle
+
+App --> Lexer : new Lexer(source).tokenize()
+App --> Parser : new Parser(tokens).parse()
+App --> Interpreter : new Interpreter(program, runtime, modules)
+App --> ModuleRegistry : register module sources
+App --> Projector : projector.project(snapshot)
+
+Lexer --> AST : Token[]
+Parser --> AST : Program AST
+Interpreter --> Runtime : evaluates against
+Interpreter --> ModuleRegistry : resolve imports
+Interpreter --> Events : emit execution events
+Interpreter --> Scope : create child scopes
+Interpreter --> Values : instantiate values
+Interpreter --> RuntimeClasses : class method dispatch
+
+Runtime --> Scope : register scopes
+Runtime --> Values : copy values for snapshots
+Runtime --> Events : record trace
+Runtime --> ClassVisualizers : class name lookup
+
+Projector --> EnvTree : build nested environment forest
+Projector --> PixiRenderer : render scene graph
+Projector --> CanvasRenderer : flat 2D fallback
+Projector --> ClassVisualizers : class-specific drawing
+
+TauriWindow --> App : loads http://localhost:1420
+WorkspaceProvider --> App : read/write workspace files
+ExamplesLib --> Modules : write example .js files to AppData
+
+Modules --> ModuleRegistry : fetch module source text
+Examples --> ExamplesLib : bundled with Vite ?raw import
+
+note right of App
+  React owns UI state only.
+  Core is framework-independent TypeScript.
+  No host eval() or browser JS engine
+  is used for AlgoVis source execution.
+end note
+
+@enduml

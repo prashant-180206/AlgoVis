@@ -1,0 +1,73 @@
+@startuml
+!theme cerulean
+
+title AlgoVis Execution Pipeline
+
+autonumber
+
+actor "User" as User
+participant "App.tsx" as App
+participant "Lexer" as Lexer
+participant "Parser" as Parser
+participant "Interpreter" as Interpreter
+participant "Runtime" as Runtime
+participant "ModuleRegistry" as ModuleRegistry
+participant "VisualizationProjector" as Projector
+participant "PixiRenderer" as Pixi
+participant "React State" as ReactState
+
+User -> App : Edit source code in Monaco Editor
+User -> App : Click Play / Step / Reset
+
+App -> App : useMemo parsing boundary
+App -> Lexer : new Lexer(source).tokenize()
+Lexer --> App : Token[]
+App -> Parser : new Parser(tokens).parse()
+Parser --> App : Program AST
+
+alt Parser/Lexer Error
+  App --> App : Store UI error, disable controls
+else Valid Program
+  App -> Interpreter : new Interpreter(program, runtime, modules)
+  
+  loop Module Import Resolution
+    App -> ModuleRegistry : resolve import URL
+    ModuleRegistry --> App : module source text
+    App -> Parser : parse module source
+    App -> Interpreter : evaluate module in cached scope
+  end
+
+  User -> App : Play / Next / Previous / Timeline scrub
+  
+  alt First Play / Run to End
+    App -> Interpreter : run()
+  else Step Forward / Backward
+    App -> Interpreter : step() (only on first use)
+  end
+
+  Interpreter -> Runtime : execute statement
+  Interpreter -> Scope : create/update bindings
+  Interpreter -> Values : instantiate runtime values
+  Interpreter -> Runtime : emit ExecutionEvent
+  Interpreter -> Runtime : recordStep() before statement
+  Interpreter -> Runtime : captureSnapshot() after event
+  Runtime --> Interpreter : RuntimeSnapshot
+  
+  Interpreter --> App : steps[] timeline, status
+  
+  App -> Projector : projector.project(snapshot)
+  Projector -> Runtime : read environments, values
+  Projector --> App : VisualizationState
+  
+  App -> ReactState : setSnapshot, setSteps, setStepCursor
+  ReactState --> App : re-render UI
+  
+  App -> Pixi : feed VisualizationState
+  Pixi --> App : render scene graph
+  
+  App --> RuntimeInspector : display snapshot
+  App --> ExecutionFeed : display events + console
+  App --> CodeEditor : highlight current line
+end
+
+@enduml

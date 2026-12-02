@@ -1,0 +1,53 @@
+@startuml
+!theme cerulean
+
+title Tauri Desktop Shell Architecture
+
+package "Tauri Core (Rust)" {
+  rectangle "main.rs\n(Tauri App Entry)" as Main
+  rectangle "lib.rs\n(Workspace + Examples)" as Lib
+  rectangle "Tauri Runtime" as TauriRuntime
+  rectangle "Capabilities\n(default.json)" as Capabilities
+}
+
+package "Frontend (Vite + React)" {
+  rectangle "index.html" as Index
+  rectangle "App.tsx\n(React Root)" as App
+  rectangle "Vite Dev Server\n(http://localhost:1420)" as ViteDev
+  rectangle "Production Bundle\n(dist/)" as Dist
+}
+
+package "Desktop OS" {
+  database "AppData Folder\n(examples + workspace)" as AppData
+  rectangle "File System\n(workspace files)" as FileSystem
+  rectangle "Window\n(800x600 default)" as Window
+}
+
+Main --> TauriRuntime : initialize
+Main --> Capabilities : security permissions
+Main --> Window : create window
+TauriRuntime --> Window : render webview
+
+Lib --> AppData : ensure_examples_dir()
+Lib --> AppData : write example .js files
+Lib --> FileSystem : read/write workspace
+Lib --> App : invoke commands (Tauri IPC)
+App --> Lib : openFolder, saveFile, readFile, etc.
+
+ViteDev --> App : serve frontend
+Dist --> App : production bundle
+
+Index --> App : entry point
+
+note right of Lib
+  ensure_examples_dir() writes bundled
+  example files to AppData on first launch.
+  User edits survive app updates.
+end note
+
+note right of Capabilities
+  CSP is null (development-friendly).
+  Dialog and opener plugins enabled.
+end note
+
+@enduml
