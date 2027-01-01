@@ -11,7 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^5.3.0",
     "@monaco-editor/react": "^4.7.0",
     "@tauri-apps/api": "^2",
@@ -22,8 +22,8 @@
     "cn": "^0.5.0",
     "lucide-react": "^1.48.0",
     "pixi.js": "^8.22.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.14.8",
     "shadcn": "^4.22.1",
     "tailwind-merge": "^3.7.0",
@@ -32,11 +32,11 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2",
-    "@types/react": "^19.1.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^6.0.2",
+    "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.3",
-    "typescript": "~6.0.3",
-    "vite": "^8.0.16"
+    "typescript": "~7.1.2",
+    "vite": "^8.4.6"
   }
 }
