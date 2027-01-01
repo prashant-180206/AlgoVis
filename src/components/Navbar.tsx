@@ -35,9 +35,11 @@ export function Navbar({
   return (
     <header className="flex h-11 shrink-0 items-center gap-3 border-b border-white/8 bg-[#0e110e] px-3">
       <div className="flex shrink-0 items-center gap-2.5">
-        <div className="grid h-7 w-7 place-items-center rounded bg-lime-300 text-[10px] font-black text-[#10140f] shadow-[0_0_20px_rgba(216,242,122,.15)]">
-          AV
-        </div>
+        <img
+          src="/algovis.svg"
+          alt="AlgoVis logo"
+          className="h-7 w-7 rounded shadow-[0_0_20px_rgba(216,242,122,.15)]"
+        />
         <div className="flex items-baseline gap-2">
           <strong className="text-xs font-semibold tracking-tight">
             AlgoVis

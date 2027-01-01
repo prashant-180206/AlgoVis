@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/prashant-180206/AlgoVis/security/advisories/new
+    about: Please report security vulnerabilities privately, not as public issues.
+  - name: Questions and Discussions
+    url: https://github.com/prashant-180206/AlgoVis/discussions
+    about: Ask questions or discuss ideas with the community.

@@ -1,0 +1,45 @@
+name: Feature Request
+description: Suggest a new feature or improvement for AlgoVis.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem you want to solve and your proposed solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What problem does this feature solve? Is it related to a limitation you encountered?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the behavior or feature you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative solutions or workarounds you have considered.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core language / interpreter
+        - Visualization / renderer
+        - Editor / UI
+        - Examples
+        - Tauri desktop shell
+        - Documentation
+        - Other
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Mockups, diagrams, references, or other context.

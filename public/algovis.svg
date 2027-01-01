@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="AlgoVis logo">
+  <defs>
+    <linearGradient id="av-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1a2114"/>
+      <stop offset="1" stop-color="#0b0e0b"/>
+    </linearGradient>
+    <linearGradient id="av-lime" x1="24" y1="14" x2="40" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ecffab"/>
+      <stop offset="1" stop-color="#c3e65b"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#av-bg)" stroke="#d8f27a" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M6 46 L17 17 H24 L35 46 H27.5 L25.3 39.5 H15.7 L13.5 46 Z M17.7 33.5 H23.3 L20.5 25 Z" fill="url(#av-lime)" fill-rule="evenodd"/>
+  <path d="M32 17 H39.5 L44 35 L48.5 17 H56 L47 46 H41 Z" fill="url(#av-lime)"/>
+</svg>
